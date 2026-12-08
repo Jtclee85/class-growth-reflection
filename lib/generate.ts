@@ -1,5 +1,7 @@
-import { q } from "./db";
-import { aiJson, maskNames, type AiConfig } from "./ai";
+import { q, q1 } from "./db";
+import { sha256 } from "./security";
+import { allowAttempt, recordAttempt } from "./throttle";
+import { aiJson, maskNames, teacherAiConfig, type AiConfig } from "./ai";
 import type { PeriodRow } from "./authz";
 import { buildEvidence, buildStudentResult, ruleCoaching, ruleDraft, sanitizeCoaching, sanitizeDraft } from "./results";
 
@@ -15,7 +17,7 @@ const COACH_SYSTEM = `너는 초등학교 담임교사를 돕는 성장 코치�
 - 초등학생이 이해할 수 있는 쉬운 존댓말 문장으로 쓴다. 이모지는 쓰지 않는다.
 JSON 형식: {"encouragement": "격려 2~3문장", "suggestionSummary": "친구 성장 제안 요약 1~2문장(없으면 빈 문자열)", "commonPoints": "자기평가와 친구 평가의 공통점 1문장(없으면 빈 문자열)", "actionPlan": ["작은 행동 1", "작은 행동 2", "작은 행동 3"]}`;
 
-export async function generateCoaching(p: PeriodRow, studentId: string, ai: AiConfig | null) {
+async function coachingInput(p: PeriodRow, studentId: string) {
   const result = await buildStudentResult(p, studentId);
   const names = await classNames(p.class_id);
   const input = {
@@ -35,6 +37,15 @@ export async function generateCoaching(p: PeriodRow, studentId: string, ai: AiCo
     evaluator_info_sent: false,
     unreviewed_peer_text_sent: false,
   };
+  return { result, input, scope, hash: sha256(JSON.stringify(input)) };
+}
+
+/**
+ * 코칭 생성. keepExistingOnFail 이면 AI 가 실패했을 때 이미 있는 코칭을 그대로 두고 실패 사유만 남긴다
+ * (자동 생성에서 좋은 코칭이 규칙 기반으로 덮이지 않게).
+ */
+export async function generateCoaching(p: PeriodRow, studentId: string, ai: AiConfig | null, opts: { keepExistingOnFail?: boolean } = {}) {
+  const { result, input, scope, hash } = await coachingInput(p, studentId);
   let coaching = null;
   let meta: { provider: string; model: string } | null = null;
   let error: string | null = null;
@@ -45,20 +56,51 @@ export async function generateCoaching(p: PeriodRow, studentId: string, ai: AiCo
       meta = r.meta;
       if (!coaching) error = "AI 응답 형식이 맞지 않아 규칙 기반 코칭으로 대체했습니다.";
     } catch (e) {
-      error = `${(e as Error).message} 규칙 기반 코칭으로 대체했습니다.`;
+      error = `${(e as Error).name === "TimeoutError" ? "AI 응답 시간이 초과되었습니다." : (e as Error).message} 규칙 기반 코칭으로 대체했습니다.`;
     }
+  }
+  if (!coaching && error && opts.keepExistingOnFail) {
+    const kept = await q(
+      `UPDATE student_results SET last_error = $3 WHERE period_id = $1 AND student_id = $2 AND coaching IS NOT NULL RETURNING 1`,
+      [p.id, studentId, error.replace("규칙 기반 코칭으로 대체했습니다.", "기존 코칭을 유지했습니다.")],
+    );
+    if (kept.length) return { source: "kept", error };
   }
   const source = coaching ? "ai" : "rule";
   coaching ??= ruleCoaching(result);
   await q(
-    `INSERT INTO student_results (period_id, student_id, coaching, coaching_source, ai_provider, ai_model, input_scope, generated_at, last_error)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, now(), $8)
+    `INSERT INTO student_results (period_id, student_id, coaching, coaching_source, ai_provider, ai_model, input_scope, generated_at, last_error, input_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, now(), $8, $9)
      ON CONFLICT (period_id, student_id) DO UPDATE SET coaching = EXCLUDED.coaching, coaching_source = EXCLUDED.coaching_source,
        ai_provider = EXCLUDED.ai_provider, ai_model = EXCLUDED.ai_model, input_scope = EXCLUDED.input_scope,
-       generated_at = now(), last_error = EXCLUDED.last_error`,
-    [p.id, studentId, JSON.stringify(coaching), source, meta?.provider ?? null, meta?.model ?? null, JSON.stringify(scope), error],
+       generated_at = now(), last_error = EXCLUDED.last_error, input_hash = EXCLUDED.input_hash`,
+    [p.id, studentId, JSON.stringify(coaching), source, meta?.provider ?? null, meta?.model ?? null, JSON.stringify(scope), error, hash],
   );
   return { source, error };
+}
+
+/**
+ * 학생이 결과를 열 때 호출: 코칭이 없거나 입력이 바뀌었을 때만 학급 담당 교사의 키로 만든다.
+ * 같은 학생의 AI 호출은 1시간에 3번까지. 실패해도 기존 코칭은 유지한다.
+ */
+export async function ensureCoaching(p: PeriodRow, studentId: string): Promise<"fresh" | "generated" | "throttled"> {
+  const row = await q1<{ input_hash: string | null; coaching_source: string | null; has: boolean }>(
+    `SELECT input_hash, coaching_source, coaching IS NOT NULL AS has FROM student_results WHERE period_id = $1 AND student_id = $2`,
+    [p.id, studentId],
+  );
+  const owner = await q1<{ teacher_id: string }>(`SELECT teacher_id FROM class_teachers WHERE class_id = $1 AND role = 'owner' LIMIT 1`, [p.class_id]);
+  const ai = owner ? await teacherAiConfig(owner.teacher_id) : null;
+  const { hash } = await coachingInput(p, studentId);
+  if (row?.has && row.input_hash === hash && (row.coaching_source === "ai" || !ai)) return "fresh";
+  const bucket = `coach:${studentId}`;
+  if (ai && !(await allowAttempt(bucket, 3, 60))) {
+    if (row?.has) return "throttled";
+    await generateCoaching(p, studentId, null);
+    return "generated";
+  }
+  if (ai) await recordAttempt(bucket);
+  await generateCoaching(p, studentId, ai, { keepExistingOnFail: true });
+  return "generated";
 }
 
 const DRAFT_SYSTEM = `너는 초등학교 교사의 학교생활기록부 '행동특성 및 종합의견' 작성을 돕는 보조자다. 교사가 검토·수정할 참고 초안만 만든다.

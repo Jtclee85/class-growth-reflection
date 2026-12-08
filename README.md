@@ -23,11 +23,11 @@
 
 기본 모델은 OpenAI `gpt-6-luna`, Gemini `gemini-3.5-flash-lite`(2026-12 기준 각 업체 최신 저가형)이며 `내 설정`에서 바꿀 수 있습니다.
 
-키는 서버에서 AES-256-GCM 으로 암호화해 저장하고, 교사 찾기에는 키의 HMAC 값만 씁니다. 저장한 키는 화면이나 브라우저로 다시 보내지 않으며(끝 4자리만 표시), AI 코칭·행특 초안은 버튼을 누른 교사 본인의 키로만 호출됩니다. 학급은 만든 교사만 볼 수 있습니다.
+키는 서버에서 AES-256-GCM 으로 암호화해 저장하고, 교사 찾기에는 키의 HMAC 값만 씁니다. 저장한 키는 화면이나 브라우저로 다시 보내지 않으며(끝 4자리만 표시), 행특 초안은 버튼을 누른 교사 본인의 키로, 학생 코칭은 결과 공개 후 학생이 결과 화면을 처음 열 때 학급 담당 교사의 키로 자동 생성됩니다(교사가 검토·공개한 동료 문구만 사용, 입력이 바뀌었을 때만 다시 생성, 학생당 AI 호출 1시간 3회 제한, AI 실패 시 기존 코칭 유지·없으면 규칙 기반). 교사의 일괄 생성은 미리 만들어 두고 싶을 때만 쓰며, AI 가 연속 2번 실패하면 나머지 학생은 규칙 기반으로 바로 만듭니다. 학급은 만든 교사만 볼 수 있습니다.
 
 ## 데이터 모델 (`migrations/`)
 
-`teachers`(표시용 이름, 키 HMAC, 복구 코드 HMAC), `teacher_ai_settings`(교사별 AI 업체·모델, APP_SECRET 에서 유도한 키로 AES-256-GCM 암호화한 API 키, 끝 4자리 힌트) · `classes`, `class_teachers`(학급별 권한) · `students`(이름과 별개의 UUID), `student_credentials`(scrypt 해시) · `evaluation_periods`(설문 설정 JSON, 공개 여부, 최소 응답 수) · `self_evaluations` · `peer_assignments`(자기 자신 금지 CHECK, 중복 금지 UNIQUE) · `peer_responses` · `peer_reviews`(원문과 분리된 학생 공개 문구, 검토자, 검토한 revision) · `observations` · `student_results`(코칭, 생성 방식·시각·입력 범위) · `teacher_reports`(근거 스냅숏, 출처 달린 초안, 교사 수정본) · `sessions` · `login_throttle` · `audit_logs`.
+`teachers`(표시용 이름, 키 HMAC, 복구 코드 HMAC), `teacher_ai_settings`(교사별 AI 업체·모델, APP_SECRET 에서 유도한 키로 AES-256-GCM 암호화한 API 키, 끝 4자리 힌트) · `classes`, `class_teachers`(학급별 권한) · `students`(이름과 별개의 UUID, 자동 등록 여부) · `evaluation_periods`(설문 설정 JSON, 공개 여부, 최소 응답 수) · `self_evaluations` · `peer_assignments`(자기 자신 금지 CHECK, 중복 금지 UNIQUE) · `peer_responses` · `peer_reviews`(원문과 분리된 학생 공개 문구, 검토자, 검토한 revision) · `observations` · `student_results`(코칭, 생성 방식·시각·입력 범위·입력 해시) · `teacher_reports`(근거 스냅숏, 출처 달린 초안, 교사 수정본) · `sessions` · `login_throttle` · `audit_logs`.
 
 학생 관련 행은 `(student_id, class_id)` 복합 외래 키로 학급에 묶여 다른 학급 학생과 섞일 수 없습니다. 제출은 `revision` 낙관적 잠금으로 중복·동시 요청을 막습니다.
 

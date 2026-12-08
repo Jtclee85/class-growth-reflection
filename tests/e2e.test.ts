@@ -354,6 +354,31 @@ test("AI 장애 시에도 설문 저장·코칭·초안은 대체 동작", { ski
   assert.ok(page.text.includes("작은 실천 계획"));
 });
 
+test("결과를 열면 코칭 자동 생성: 본인 것만, 실패해도 기존 코칭 유지, 입력 해시 저장, 학생별 호출 제한", { skip }, async () => {
+  const sid3 = ctx.ids.get(NAMES[3])!;
+  const s3 = new Client();
+  await login(s3, NAMES[3]);
+  // 교사는 학생 코칭 API 호출 불가
+  assert.equal((await A.json("POST", "/api/student/coaching")).status, 401);
+  // 코칭이 없던 학생: 가짜 키라 AI 실패 → 규칙 기반으로 바로 생성
+  const r1 = await s3.json("POST", "/api/student/coaching");
+  assert.equal(r1.status, 200);
+  assert.equal(r1.data.status, "generated");
+  assert.ok(!JSON.stringify(r1.data).includes("coaching\""), "응답에 코칭 내용·다른 자료 없음");
+  let row = (await db.query(`SELECT coaching_source, input_hash, last_error, input_scope FROM student_results WHERE period_id = $1 AND student_id = $2`, [ctx.periodId, sid3])).rows[0];
+  assert.equal(row.coaching_source, "rule");
+  assert.match(row.input_hash, /^[0-9a-f]{64}$/);
+  assert.equal(row.input_scope.unreviewed_peer_text_sent, false);
+  assert.ok((await s3.html("/student/result")).text.includes("작은 실천 계획"), "학생 화면에 코칭 표시");
+  // 다시 열면 AI 재시도(규칙 기반이므로) → 실패해도 기존 코칭 유지
+  assert.equal((await s3.json("POST", "/api/student/coaching")).data.status, "generated");
+  row = (await db.query(`SELECT coaching IS NOT NULL AS has, last_error FROM student_results WHERE period_id = $1 AND student_id = $2`, [ctx.periodId, sid3])).rows[0];
+  assert.ok(row.has && /기존 코칭을 유지/.test(row.last_error));
+  assert.equal((await s3.json("POST", "/api/student/coaching")).data.status, "generated");
+  // 1시간에 AI 3번까지 → 4번째는 호출하지 않음
+  assert.equal((await s3.json("POST", "/api/student/coaching")).data.status, "throttled");
+});
+
 test("엑셀 내보내기: 시트·한글·행 수·평가자 기본 제외·수식 방지·감사 기록", { skip }, async () => {
   const res = await A.req("GET", `/api/periods/${ctx.periodId}/export`);
   assert.equal(res.status, 200);

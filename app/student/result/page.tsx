@@ -1,6 +1,7 @@
 import { loadStudentView } from "@/lib/student-view";
 import { buildStudentResult } from "@/lib/results";
 import { StudentTop } from "../StudentTop";
+import { CoachingRefresher } from "./CoachingRefresher";
 
 export const metadata = { title: "내 결과" };
 
@@ -65,6 +66,7 @@ export default async function ResultPage() {
 
       <section className="section">
         <h2>내년을 위한 코칭</h2>
+        <CoachingRefresher hasCoaching={Boolean(r.coaching)} />
         {r.coaching ? (
           <div className="stack-sm">
             <p style={{ whiteSpace: "pre-wrap" }}>{r.coaching.encouragement}</p>
@@ -72,9 +74,9 @@ export default async function ResultPage() {
             {r.coaching.commonPoints ? <p className="muted-2">{r.coaching.commonPoints}</p> : null}
             <span className="label">작은 실천 계획</span>
             <ol className="bullets">{r.coaching.actionPlan.map((x, i) => <li key={i}>{x}</li>)}</ol>
-            <p className="muted" style={{ fontSize: "0.85rem" }}>{r.coaching.source === "ai" ? "AI가 쓰고 선생님이 공개한 코칭이에요." : "선생님이 공개한 코칭이에요."}</p>
+            <p className="muted" style={{ fontSize: "0.85rem" }}>{r.coaching.source === "ai" ? "선생님이 확인한 내용만 바탕으로 AI가 쓴 코칭이에요." : "선생님이 확인한 내용을 바탕으로 정리한 코칭이에요."}</p>
           </div>
-        ) : <p className="muted-2">코칭은 준비 중이에요.</p>}
+        ) : null}
       </section>
       <a className="btn btn-block" href="/student/home">목록으로</a>
     </main>

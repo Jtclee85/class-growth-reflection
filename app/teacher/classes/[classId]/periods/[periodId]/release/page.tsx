@@ -29,7 +29,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ classI
           <ul className="bullets">
             <li>검토 대기 서술: <strong>{pending}</strong>건 {pending ? "— 검토하지 않은 서술은 공개해도 학생에게 보이지 않습니다." : ""}</li>
             <li>최소 응답 수({p.min_peer_responses}건) 미달 학생: <strong>{below.length}</strong>명 {below.length ? `— ${below.map((b) => `${b.number}번`).join(", ")}은 동료평가 결과가 숨겨집니다.` : ""}</li>
-            <li>코칭 생성: {coached.length}/{rows.length}명</li>
+            <li>코칭: {coached.length}/{rows.length}명 생성됨 (나머지는 학생이 결과를 열 때 자동 생성)</li>
           </ul>
           <div className="row" style={{ marginTop: 12 }}>
             {p.results_released ? (
@@ -41,8 +41,9 @@ export default async function ReleasePage({ params }: { params: Promise<{ classI
           <p className="muted" style={{ marginTop: 12 }}>학생은 본인 결과만 볼 수 있고, 평가자 이름·제출 시각은 표시되지 않습니다.</p>
         </section>
         <section className="panel">
-          <h2>학생 코칭 만들기</h2>
-          <p className="muted">{ai.available ? `내 AI 키(${ai.provider}) 사용. 이름을 가리고 승인된 문구만 보냅니다.` : "내 AI 키가 등록되지 않아 규칙 기반 코칭으로 만듭니다(내 설정에서 등록)."} 실패해도 규칙 기반 문장으로 대체되며 응답 자료에는 영향이 없습니다.</p>
+          <h2>학생 코칭</h2>
+          <p>결과를 공개하면 <strong>학생이 결과 화면을 처음 열 때 코칭이 자동으로 만들어집니다.</strong> 따로 만들 필요는 없습니다. 검토 결과가 바뀐 학생은 다음에 열 때 다시 만들어집니다.</p>
+          <p className="muted">공개 전에 미리 보거나 한꺼번에 만들어 두려면 아래 버튼을 쓰세요(선택). {ai.available ? `내 AI 키(${ai.provider}) 사용. 이름을 가리고 승인된 문구만 보냅니다.` : "내 AI 키가 등록되지 않아 규칙 기반 코칭으로 만듭니다(내 설정에서 등록)."} 실패해도 규칙 기반 문장으로 대체되며 응답 자료에는 영향이 없습니다.</p>
           <BatchGenerate kind="coaching" periodId={p.id} studentIds={rows.map((r) => r.id)} aiAvailable={ai.available} />
         </section>
       </div>
