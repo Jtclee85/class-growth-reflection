@@ -48,7 +48,7 @@ export default async function AssignmentsPage({ params }: { params: Promise<{ cl
                       <div className="row" style={{ gap: 6 }}>
                         {mine.map((r) => (
                           <span key={r.id} className={`tag ${r.response === "submitted" ? "tag-ok" : ""}`}>
-                            {byId.get(r.target_id)?.number}. {byId.get(r.target_id)?.name}{r.source === "teacher" ? " (수동)" : ""}
+                            {byId.get(r.target_id)?.number}. {byId.get(r.target_id)?.name}{r.source === "teacher" ? " (수동)" : r.source === "extra" ? " (학생 추가)" : ""}
                             {" "}<ActionButton url={`/api/periods/${p.id}/assignments`} body={{ action: "remove", assignmentId: r.id }} label="×" className="btn-quiet" confirm={r.response === "submitted" ? "이미 제출된 평가입니다. 배정을 빼면 이 응답은 결과와 내보내기에서 제외됩니다. 계속할까요?" : `이 배정을 뺄까요?`} />
                           </span>
                         ))}

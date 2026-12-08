@@ -12,12 +12,12 @@ export async function loadStudentView() {
 }
 
 export async function myAssignments(studentId: string, periodId: string) {
-  return q<{ id: string; target_name: string; status: string | null }>(
-    `SELECT a.id, t.name AS target_name, r.status
+  return q<{ id: string; target_name: string; status: string | null; extra: boolean }>(
+    `SELECT a.id, t.name AS target_name, r.status, a.source = 'extra' AS extra
      FROM peer_assignments a JOIN students t ON t.id = a.target_id
      LEFT JOIN peer_responses r ON r.assignment_id = a.id
      WHERE a.period_id = $1 AND a.evaluator_id = $2 AND a.active AND t.status = 'active'
-     ORDER BY t.number`,
+     ORDER BY a.source = 'extra', a.created_at, t.number`,
     [periodId, studentId],
   );
 }

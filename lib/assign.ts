@@ -132,7 +132,8 @@ export async function syncAssignments(c: pg.PoolClient, periodId: string, classI
   }
   const deactivatedIds = new Set(deactivate.map((r) => r.id));
   const existing = rows
-    .filter((r) => r.active && !deactivatedIds.has(r.id))
+    // 학생이 스스로 더 받은 추가 배정은 기본 배정 수 계산·재배정에서 뺀다
+    .filter((r) => r.active && !deactivatedIds.has(r.id) && r.source !== "extra")
     // 학생이 아직 시작하지 않은 자동 배정만 옮길 수 있다
     .map((r) => ({ evaluator: r.evaluator_id, target: r.target_id, movable: !r.has_response && r.source === "auto" }));
 
@@ -145,7 +146,7 @@ export async function syncAssignments(c: pg.PoolClient, periodId: string, classI
     await q(
       `INSERT INTO peer_assignments (period_id, class_id, evaluator_id, target_id, source, active)
        VALUES ($1, $2, $3, $4, 'auto', true)
-       ON CONFLICT (period_id, evaluator_id, target_id) DO UPDATE SET active = true`,
+       ON CONFLICT (period_id, evaluator_id, target_id) DO UPDATE SET active = true, source = 'auto'`,
       [periodId, classId, p.evaluator, p.target],
       c,
     );
@@ -166,4 +167,32 @@ export async function resyncOpenPeriods(c: pg.PoolClient, classId: string) {
     if (has.length) synced.push(await syncAssignments(c, p.id, classId, p.peers_per_student, p.peer_mode));
   }
   return synced;
+}
+
+/**
+ * 학생이 원할 때 친구 1명을 무작위로 더 배정한다.
+ * 아직 평가하지 않은 친구 중, 받은 평가가 가장 적은 친구들 가운데에서 고른다(응답이 한쪽으로 몰리지 않게).
+ * 남은 친구가 없으면 null.
+ */
+export async function addExtraAssignment(c: pg.PoolClient, periodId: string, classId: string, evaluatorId: string) {
+  const candidates = await q<{ id: string; incoming: number }>(
+    `SELECT s.id, (SELECT count(*)::int FROM peer_assignments a WHERE a.period_id = $1 AND a.target_id = s.id AND a.active) AS incoming
+     FROM students s
+     WHERE s.class_id = $2 AND s.status = 'active' AND s.id <> $3
+       AND NOT EXISTS (SELECT 1 FROM peer_assignments a WHERE a.period_id = $1 AND a.evaluator_id = $3 AND a.target_id = s.id AND a.active)`,
+    [periodId, classId, evaluatorId],
+    c,
+  );
+  if (!candidates.length) return null;
+  const min = Math.min(...candidates.map((x) => x.incoming));
+  const pool = candidates.filter((x) => x.incoming === min);
+  const target = pool[randomInt(pool.length)];
+  return (await q<{ id: string }>(
+    `INSERT INTO peer_assignments (period_id, class_id, evaluator_id, target_id, source, active)
+     VALUES ($1, $2, $3, $4, 'extra', true)
+     ON CONFLICT (period_id, evaluator_id, target_id) DO UPDATE SET active = true, source = 'extra'
+     RETURNING id`,
+    [periodId, classId, evaluatorId, target.id],
+    c,
+  ))[0];
 }

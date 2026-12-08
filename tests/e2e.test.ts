@@ -427,3 +427,55 @@ test("평가 기간 중 새로 들어온 학생은 동료평가 배정에 자동
   const n = (await db.query(`SELECT count(*)::int AS n FROM peer_assignments WHERE period_id = $1 AND active AND evaluator_id = $2`, [ctx.periodId, sid])).rows[0].n;
   assert.ok(n >= 1, `새 학생도 평가할 친구를 배정받음 (${n})`);
 });
+
+test("친구 더 평가하기: 배정을 다 제출한 뒤 무작위 1명씩, 동시 요청 1건만, 남은 친구 없으면 종료, 재배정에 영향 없음", { skip }, async () => {
+  const names = ["가상가", "가상나", "가상다", "가상라", "가상마", "가상바", "가상사", "가상아"].map((n) => `${n}${tag.slice(-2).replace(/[0-9]/g, "하")}`);
+  const c = await A.json("POST", "/api/classes", { schoolYear: 2026, name: `추가평가${tag}` });
+  const cid = c.data.id as string, code = c.data.classCode as string;
+  await A.json("POST", `/api/classes/${cid}/students`, { roster: names.map((n, i) => `${i + 1},${n}`).join("\n") });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const pid = (await A.json("POST", `/api/classes/${cid}/periods`, { title: "가상", startsOn: today, endsOn: today })).data.id;
+  await A.json("PATCH", `/api/periods/${pid}`, { status: "open" });
+  assert.equal((await A.json("POST", `/api/periods/${pid}/assignments`, { action: "sync" })).data.added, 40);
+  const s = new Client();
+  assert.equal((await login(s, names[0], undefined, code)).status, 200);
+  const me = (await db.query(`SELECT id FROM students WHERE class_id = $1 AND number = 1`, [cid])).rows[0].id;
+  const mine = async () => (await db.query(`SELECT id, target_id, source FROM peer_assignments WHERE period_id = $1 AND evaluator_id = $2 AND active ORDER BY created_at`, [pid, me])).rows;
+  const submit = async (id: string) => assert.equal((await s.json("PUT", `/api/student/peers/${id}`, { action: "submit", revision: 0,
+    answers: { strengths: ["teamwork", "empathy"], texts: { behavior: "체육 시간에 공을 못 받은 친구에게 먼저 다가가 도와주었다", thanks: "준비물을 같이 써 주었다", suggestion: "발표 때 목소리를 조금 크게 해 보자", cheer: "화이팅" } } })).status, 200);
+
+  const first = await s.json("POST", "/api/student/peers/extra");
+  assert.equal(first.status, 409, "배정된 평가를 다 내기 전에는 불가");
+  assert.equal(first.data.code, "pending");
+  for (const a of await mine()) await submit(a.id);
+  assert.ok((await s.html("/student/home")).text.includes("친구 한 명 더 평가하기"));
+
+  const e1 = await s.json("POST", "/api/student/peers/extra");
+  assert.equal(e1.status, 201);
+  assert.equal((await s.json("POST", "/api/student/peers/extra")).status, 409, "한 번에 1명씩");
+  let rows = await mine();
+  assert.equal(rows.length, 6);
+  assert.equal(new Set(rows.map((r) => r.target_id)).size, 6, "같은 친구 중복 없음");
+  assert.ok(!rows.some((r) => r.target_id === me), "자기 자신 없음");
+  assert.equal(rows.find((r) => r.id === e1.data.id).source, "extra");
+  await submit(e1.data.id);
+
+  // 동시에 두 번 눌러도 1명만
+  const [x, y] = await Promise.all([s.json("POST", "/api/student/peers/extra"), s.json("POST", "/api/student/peers/extra")]);
+  assert.deepEqual([x.status, y.status].sort(), [201, 409]);
+  await submit((x.status === 201 ? x : y).data.id);
+  const end = await s.json("POST", "/api/student/peers/extra");
+  assert.equal(end.status, 409, "반 친구 7명을 모두 평가하면 끝");
+  assert.equal(end.data.code, "none_left");
+
+  // 교사가 배정을 다시 맞춰도 추가 평가는 그대로, 다른 학생의 기본 배정 수도 그대로
+  await A.json("POST", `/api/periods/${pid}/assignments`, { action: "sync" });
+  rows = await mine();
+  assert.equal(rows.length, 7);
+  assert.equal(rows.filter((r) => r.source === "extra").length, 2);
+  const out = (await db.query(`SELECT count(*)::int AS n FROM peer_assignments a JOIN students e ON e.id = a.evaluator_id WHERE a.period_id = $1 AND a.active AND a.source <> 'extra' GROUP BY e.id`, [pid])).rows.map((r) => r.n);
+  assert.deepEqual([...new Set(out)], [5], "기본 배정은 모두 5명");
+  // 다른 학생 배정에 대한 추가 요청은 본인 것만
+  assert.equal((await new Client().json("POST", "/api/student/peers/extra")).status, 401);
+  await db.query(`DELETE FROM classes WHERE id = $1`, [cid]);
+});

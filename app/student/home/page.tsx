@@ -4,6 +4,7 @@ import { periodAcceptsAnswers } from "@/lib/authz";
 import { loadStudentView, myAssignments } from "@/lib/student-view";
 import { DEFAULT_NOTICE } from "@/lib/privacy";
 import { StudentTop } from "../StudentTop";
+import { ExtraPeerButton } from "./ExtraPeerButton";
 
 export const metadata = { title: "내 활동" };
 
@@ -26,6 +27,11 @@ export default async function StudentHome() {
   const peerDone = peers.filter((p) => p.status === "submitted").length;
   const nextPeer = peers.find((p) => p.status !== "submitted");
   const allDone = selfDone && peerDone === peers.length;
+  const extraCount = peers.filter((p) => p.extra).length;
+  const baseCount = peers.length - extraCount;
+  // 지금 배정된 친구를 모두 제출했고 반에 아직 평가하지 않은 친구가 있으면 1명 더 받을 수 있다
+  const classmates = s.status === "active" ? (await q1<{ n: number }>(`SELECT count(*)::int AS n FROM students WHERE class_id = $1 AND status = 'active' AND id <> $2`, [s.classId, s.id]))!.n : 0;
+  const canExtra = writable && s.status === "active" && peers.length > 0 && peerDone === peers.length && peers.length < classmates;
 
   let next: { href: string; label: string } | null = null;
   if (period.results_released) next = { href: "/student/result", label: "내 결과 보기" };
@@ -58,7 +64,7 @@ export default async function StudentHome() {
         </li>
         <li>
           <div className="row-between">
-            <span><strong>2. 친구 평가</strong><br /><small>배정된 친구 {peers.length}명</small></span>
+            <span><strong>2. 친구 평가</strong><br /><small>배정된 친구 {baseCount}명{extraCount ? ` + 더 평가한 친구 ${extraCount}명` : ""}</small></span>
             <span className={`tag ${peers.length && peerDone === peers.length ? "tag-ok" : ""}`}>{peerDone}/{peers.length} 제출</span>
           </div>
           {s.status !== "active" ? <p className="muted" style={{ margin: "8px 0 0" }}>이번에는 친구 평가 대상이 아니에요.</p> : null}
@@ -78,6 +84,7 @@ export default async function StudentHome() {
               ))}
             </ul>
           ) : null}
+          {canExtra ? <ExtraPeerButton /> : null}
         </li>
         <li>
           <div className="row-between">
