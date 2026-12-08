@@ -9,10 +9,6 @@ export const metadata = { title: "개인정보·보관" };
 
 export default async function PrivacyPage({ params }: { params: Promise<{ classId: string }> }) {
   const { t, cls } = await loadClass((await params).classId);
-  const teachers = await q<{ email: string; role: string }>(
-    `SELECT t.email, ct.role FROM class_teachers ct JOIN teachers t ON t.id = ct.teacher_id WHERE ct.class_id = $1 ORDER BY ct.role DESC, t.email`,
-    [cls.id],
-  );
   const logs = await q<{ at: string; action: string; actor_email: string | null; detail: Record<string, unknown> }>(
     `SELECT at, action, actor_email, detail FROM audit_logs WHERE class_id = $1 AND action LIKE ANY (ARRAY['export.%','results.%','codes.%','class.%'])
      ORDER BY at DESC LIMIT 20`,
@@ -21,7 +17,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ classI
   const ai = await aiStatusFor(t.id);
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="privacy" />
       <div className="grid-2">
         <div className="stack">
@@ -49,7 +45,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ classI
             ) : <p className="muted">기록이 없습니다.</p>}
           </section>
         </div>
-        <PrivacyForms classId={cls.id} className={cls.name} notice={cls.purpose_notice || DEFAULT_NOTICE} retentionUntil={cls.retention_until} isOwner={cls.role === "owner"} archived={Boolean(cls.archived_at)} teachers={teachers} />
+        <PrivacyForms classId={cls.id} className={cls.name} notice={cls.purpose_notice || DEFAULT_NOTICE} retentionUntil={cls.retention_until} isOwner={cls.role === "owner"} archived={Boolean(cls.archived_at)} />
       </div>
     </main>
   );

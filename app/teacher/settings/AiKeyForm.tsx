@@ -13,15 +13,16 @@ export function AiKeyForm({ status }: { status: Status }) {
   const [apiKey, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [recovery, setRecovery] = useState("");
 
   const save = async () => {
     setBusy(true);
     setMsg(null);
-    const r = await api<{ verified: boolean; error: string | null }>("PUT", "/api/teacher/ai-settings", { provider, model, apiKey, test: true });
+    const r = await api("PUT", "/api/teacher/ai-settings", { provider, model, apiKey });
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.data.problems?.[0]?.message ?? r.data.error ?? "저장하지 못했습니다." });
     setKey("");
-    setMsg(r.data.verified ? { ok: true, text: "저장했고 연결도 확인했습니다." } : { ok: false, text: `저장했지만 연결 확인에 실패했습니다: ${r.data.error ?? ""} 키나 모델 이름을 다시 확인하세요.` });
+    setMsg({ ok: true, text: "새 키를 확인하고 저장했습니다. 이제부터는 새 키로 들어옵니다(이전 키로는 들어올 수 없음)." });
     router.refresh();
   };
   const test = async () => {
@@ -31,27 +32,29 @@ export function AiKeyForm({ status }: { status: Status }) {
     setMsg(r.ok && r.data.verified ? { ok: true, text: "연결이 정상입니다." } : { ok: false, text: `연결 실패: ${r.data.error ?? ""}` });
     router.refresh();
   };
-  const remove = async () => {
-    if (!confirm("등록한 AI 키를 지울까요? 이후 코칭과 초안은 규칙 기반으로만 만들어집니다.")) return;
-    setBusy(true);
-    await api("DELETE", "/api/teacher/ai-settings");
-    setBusy(false);
-    setMsg({ ok: true, text: "키를 지웠습니다." });
-    router.refresh();
+  const reissue = async () => {
+    if (!confirm("복구 코드를 새로 만들까요? 이전 복구 코드는 바로 쓸 수 없게 됩니다.")) return;
+    const r = await api<{ recoveryCode: string }>("POST", "/api/teacher/recovery");
+    if (r.ok) setRecovery(r.data.recoveryCode);
   };
 
   return (
-    <div className="panel">
-      <h2>내 AI 키</h2>
-      {status.configured ? (
-        <dl className="kv" style={{ marginBottom: 12 }}>
-          <dt>업체</dt><dd>{status.provider === "openai" ? "OpenAI" : "Google Gemini"}</dd>
-          <dt>모델</dt><dd>{status.model}</dd>
-          <dt>키</dt><dd>{status.keyHint} (끝 4자리만 표시)</dd>
-          <dt>연결 확인</dt><dd>{status.verifiedAt ? new Date(status.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : <span className="tag tag-warn">확인 안 됨</span>}</dd>
-        </dl>
-      ) : <p className="muted">등록된 키가 없습니다. 키가 없어도 앱은 쓸 수 있고, 코칭과 행특 초안은 규칙 기반 문장으로 만들어집니다.</p>}
-      <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <div className="stack">
+      <div className="panel">
+        <h2>내 AI 키</h2>
+        {status.configured ? (
+          <dl className="kv" style={{ marginBottom: 12 }}>
+            <dt>업체</dt><dd>{status.provider === "openai" ? "OpenAI" : "Google Gemini"}</dd>
+            <dt>모델</dt><dd>{status.model}</dd>
+            <dt>키</dt><dd>{status.keyHint} (끝 4자리만 표시)</dd>
+            <dt>연결 확인</dt><dd>{status.verifiedAt ? new Date(status.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : <span className="tag tag-warn">확인 안 됨</span>}</dd>
+          </dl>
+        ) : <p className="muted">등록된 키가 없습니다.</p>}
+        {status.configured ? <button className="btn btn-sm" type="button" disabled={busy} onClick={test}>연결 다시 확인</button> : null}
+      </div>
+      <form className="panel" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <h2>키·모델 바꾸기</h2>
+        <p className="muted">키는 이 앱에 들어오는 열쇠이기도 합니다. 새 키로 바꾸면 다음부터 새 키로 들어오세요.</p>
         <div className="field">
           <label htmlFor="ap">업체</label>
           <select id="ap" value={provider} onChange={(e) => { setProvider(e.target.value as "openai" | "gemini"); setModel(""); }}>
@@ -64,16 +67,18 @@ export function AiKeyForm({ status }: { status: Status }) {
           <input id="am" type="text" value={model} placeholder={DEFAULTS[provider]} onChange={(e) => setModel(e.target.value)} autoComplete="off" />
         </div>
         <div className="field">
-          <label htmlFor="ak">{status.configured ? "새 API 키 (바꿀 때만 입력)" : "API 키"}</label>
+          <label htmlFor="ak">API 키 (모델만 바꿔도 키를 다시 입력)</label>
           <input id="ak" type="password" value={apiKey} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} />
         </div>
-        <div className="row">
-          <button className="btn btn-primary" type="submit" disabled={busy || apiKey.trim().length < 20}>{busy ? "확인 중…" : "저장하고 연결 확인"}</button>
-          {status.configured ? <button className="btn" type="button" disabled={busy} onClick={test}>연결만 다시 확인</button> : null}
-          {status.configured ? <button className="btn btn-danger" type="button" disabled={busy} onClick={remove}>키 지우기</button> : null}
-        </div>
+        <button className="btn btn-primary" type="submit" disabled={busy || apiKey.trim().length < 20}>{busy ? "확인 중…" : "확인하고 저장"}</button>
+        {msg ? <div className={`notice ${msg.ok ? "notice-ok" : "notice-danger"}`} role="status" style={{ marginTop: 12 }}>{msg.text}</div> : null}
       </form>
-      {msg ? <div className={`notice ${msg.ok ? "notice-ok" : "notice-danger"}`} role="status" style={{ marginTop: 12 }}>{msg.text}</div> : null}
+      <div className="panel">
+        <h2>복구 코드</h2>
+        <p className="muted">키를 잃어버렸을 때 들어오는 코드입니다. 처음 시작할 때 한 번 보여 드렸습니다. 잃어버렸다면 새로 만드세요.</p>
+        {recovery ? <p><strong className="code-big">{recovery}</strong> <span className="muted">(지금 한 번만 표시)</span></p> : null}
+        <button className="btn" type="button" onClick={reissue}>복구 코드 새로 만들기</button>
+      </div>
     </div>
   );
 }

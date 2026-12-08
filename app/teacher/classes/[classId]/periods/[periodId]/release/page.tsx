@@ -20,7 +20,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ classI
   const ai = await aiStatusFor(t.id);
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <PeriodTabs classId={cls.id} period={p} current="release" />
       <div className="grid-2">

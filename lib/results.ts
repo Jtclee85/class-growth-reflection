@@ -27,7 +27,7 @@ export async function receivedPeerResponses(periodId: string, targetId: string):
   return q<PeerRow>(
     `SELECT r.id AS response_id, a.id AS assignment_id, a.evaluator_id, ev.name AS evaluator_name, ev.number AS evaluator_number,
             r.answers, r.status, r.revision, r.submitted_at, v.decision, v.public_answers, v.reviewed_revision,
-            t.email AS reviewer_email, v.reviewed_at
+            t.label AS reviewer_email, v.reviewed_at
      FROM peer_assignments a
      JOIN peer_responses r ON r.assignment_id = a.id AND r.status = 'submitted'
      JOIN students ev ON ev.id = a.evaluator_id

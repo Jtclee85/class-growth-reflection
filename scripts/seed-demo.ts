@@ -1,7 +1,9 @@
 // 가상 데이터 시드: 실제 학생 정보가 아닌 예시 이름만 사용한다.
-// 사용: DATABASE_URL=... SEED_TEACHER_EMAIL=demo.teacher@example.com npm run seed:demo
+// 사용: DATABASE_URL=... APP_SECRET=... npm run seed:demo
+// 가상 교사는 실제로 동작하지 않는 가짜 키(SEED_TEACHER_KEY)로 들어온다. 로컬에서는 TEST_SKIP_AI_KEY_CHECK=true 가 필요 없다(이미 등록된 키).
 import pg from "pg";
-import { hashAccessCode, newAccessCode } from "../lib/security.ts";
+import { hashAccessCode, hmac, newAccessCode } from "../lib/security.ts";
+import { encryptSecret } from "../lib/crypto.ts";
 import { DEFAULT_CONFIG } from "../lib/survey.ts";
 import { planAssignments } from "../lib/assign.ts";
 
@@ -13,14 +15,20 @@ if (!process.env.APP_SECRET || process.env.APP_SECRET.length < 32) {
   console.error("서버와 같은 APP_SECRET(32자 이상)을 지정해야 접속 코드가 맞습니다.");
   process.exit(1);
 }
-const email = (process.env.SEED_TEACHER_EMAIL ?? "demo.teacher@example.com").toLowerCase();
+const fakeKey = process.env.SEED_TEACHER_KEY ?? "sk-demo-fake-key-for-local-only-0000";
 const NAMES = ["가람", "나래", "다온", "라온", "마루", "바다", "사랑", "아라", "자람", "차오름", "하늘", "한결"].map((n) => `${n}(가상)`);
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 const year = Number(today.slice(0, 4));
 await db.query("BEGIN");
-const t = (await db.query(`INSERT INTO teachers (email, display_name) VALUES ($1, '가상 교사') ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id`, [email])).rows[0];
+const lookup = hmac(`teacher-ai-key:${fakeKey}`);
+const t = (await db.query(`INSERT INTO teachers (label, key_lookup) VALUES ('가상 교사', $1) ON CONFLICT (key_lookup) DO UPDATE SET label = EXCLUDED.label RETURNING id`, [lookup])).rows[0];
+await db.query(
+  `INSERT INTO teacher_ai_settings (teacher_id, provider, model, key_encrypted, key_hint) VALUES ($1, 'openai', 'gpt-4o-mini', $2, $3)
+   ON CONFLICT (teacher_id) DO UPDATE SET key_encrypted = EXCLUDED.key_encrypted, key_hint = EXCLUDED.key_hint`,
+  [t.id, encryptSecret(fakeKey), `…${fakeKey.slice(-4)}`],
+);
 const code = process.env.SEED_CLASS_CODE ?? "DEMO26";
 await db.query(`DELETE FROM classes WHERE class_code = $1`, [code]);
 const c = (await db.query(`INSERT INTO classes (school_year, name, class_code, retention_until, created_by) VALUES ($1, '가상 6학년 1반', $2, $3, $4) RETURNING id`, [year, code, `${year + 1}-02-28`, t.id])).rows[0];
@@ -40,6 +48,6 @@ for (const a of planAssignments(studentIds, 5).add) {
 }
 await db.query("COMMIT");
 await db.end();
-console.log(`가상 학급 생성: 학급 코드 ${code}, 교사 ${email}`);
+console.log(`가상 학급 생성: 학급 코드 ${code}, 가상 교사 입장 키(가짜) ${fakeKey}`);
 console.log("번호\t이름\t접속 코드 (가상)");
 console.log(out.join("\n"));

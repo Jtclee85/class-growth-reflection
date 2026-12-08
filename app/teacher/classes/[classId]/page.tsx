@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { headers } from "next/headers";
+import { studentUrl as getStudentUrl } from "@/lib/origin";
 import { q } from "@/lib/db";
 import { loadClass } from "@/lib/teacher-view";
 import { ClassHeader, TeacherTop } from "@/components/TeacherChrome";
@@ -16,13 +16,11 @@ export default async function ClassPage({ params }: { params: Promise<{ classId:
     [cls.id],
   );
   const studentCount = (await q<{ n: number }>(`SELECT count(*)::int AS n FROM students WHERE class_id = $1 AND status IN ('active', 'absent')`, [cls.id]))[0].n;
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const studentUrl = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}/student`;
+  const studentUrl = await getStudentUrl();
   const STATUS: Record<string, string> = { draft: "준비 중", open: "응답 받는 중", closed: "응답 마감" };
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <section className="panel" style={{ marginBottom: 16 }} aria-labelledby="access">
         <h2 id="access">학생에게 알려 줄 접속 정보</h2>

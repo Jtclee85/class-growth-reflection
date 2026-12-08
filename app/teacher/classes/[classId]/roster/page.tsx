@@ -14,7 +14,7 @@ export default async function RosterPage({ params }: { params: Promise<{ classId
   );
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="roster" />
       <RosterManager classId={cls.id} className={`${cls.school_year}학년도 ${cls.name}`} classCode={cls.class_code} students={students} />
     </main>

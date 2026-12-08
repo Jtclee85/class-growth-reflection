@@ -8,7 +8,7 @@ export default function Home() {
       <p className="muted-2">올해 학교생활을 돌아보고, 친구에게 본 좋은 점을 전하는 학급 활동이에요.</p>
       <div className="stack" style={{ marginTop: 24 }}>
         <Link href="/student" className="btn btn-primary btn-block">학생으로 시작하기</Link>
-        <Link href="/teacher" className="btn btn-block">교사 로그인</Link>
+        <Link href="/teacher" className="btn btn-block">교사로 시작하기 (API 키 입력)</Link>
       </div>
     </main>
   );

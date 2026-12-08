@@ -8,7 +8,7 @@ const STUDENT_COOKIE = "cg_student";
 const TEACHER_TTL_H = 12;
 const STUDENT_TTL_H = 3;
 
-export type TeacherSession = { kind: "teacher"; id: string; email: string; name: string };
+export type TeacherSession = { kind: "teacher"; id: string; label: string };
 export type StudentSession = {
   kind: "student";
   id: string;
@@ -59,16 +59,13 @@ export async function endSession(kind: "teacher" | "student") {
 export async function getTeacher(): Promise<TeacherSession | null> {
   const token = (await cookies()).get(TEACHER_COOKIE)?.value;
   if (!token) return null;
-  const row = await q1<{ id: string; email: string; display_name: string }>(
-    `SELECT t.id, t.email, t.display_name FROM sessions s JOIN teachers t ON t.id = s.teacher_id
+  const row = await q1<{ id: string; label: string }>(
+    `SELECT t.id, t.label FROM sessions s JOIN teachers t ON t.id = s.teacher_id
      WHERE s.token_hash = $1 AND s.kind = 'teacher' AND s.expires_at > now()`,
     [sha256(token)],
   );
   if (!row) return null;
-  // 허용 도메인 설정이 바뀌면 기존 세션도 즉시 무효
-  const { teacherEmailAllowed } = await import("./teachers");
-  if (!teacherEmailAllowed(row.email)) return null;
-  return { kind: "teacher", id: row.id, email: row.email, name: row.display_name };
+  return { kind: "teacher", id: row.id, label: row.label };
 }
 
 export async function getStudent(): Promise<StudentSession | null> {

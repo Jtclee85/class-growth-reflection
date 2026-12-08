@@ -24,7 +24,7 @@ export default async function AssignmentsPage({ params }: { params: Promise<{ cl
   const anySubmitted = rows.some((r) => r.response === "submitted");
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <PeriodTabs classId={cls.id} period={p} current="assignments" />
       <p className="muted-2">참여 학생 {active.length}명 · 학생당 {k > 0 ? k : 0}명 평가 ({p.peer_mode === "whole_class" ? "반 전체" : "배정"}) · 받는 평가 수 {counts.length ? `${Math.min(...counts)}~${Math.max(...counts)}건` : "-"}</p>

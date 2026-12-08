@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decryptSecret, encryptSecret } from "../lib/crypto.ts";
-import { teacherEmailAllowed } from "../lib/teachers.ts";
+import { detectProvider, keyLookup, newRecoveryCode, recoveryLookup } from "../lib/teachers.ts";
 
 test("AI 키 암호화: 왕복, 매번 다른 암호문, 변조 감지", () => {
   const k = "sk-fake-0123456789abcdefghij";
@@ -14,14 +14,14 @@ test("AI 키 암호화: 왕복, 매번 다른 암호문, 변조 감지", () => {
   assert.throws(() => decryptSecret(parts.join(":")));
 });
 
-test("교사 도메인 제한: 미설정이면 누구나, 설정하면 해당 도메인만", () => {
-  delete process.env.TEACHER_ALLOWED_DOMAINS;
-  assert.equal(teacherEmailAllowed("a@gmail.com"), true);
-  process.env.TEACHER_ALLOWED_DOMAINS = "ice.go.kr, @school.kr";
-  assert.equal(teacherEmailAllowed("t@ice.go.kr"), true);
-  assert.equal(teacherEmailAllowed("t@gclass.ice.go.kr"), true);
-  assert.equal(teacherEmailAllowed("t@notice.go.kr"), false);
-  assert.equal(teacherEmailAllowed("t@school.kr"), true);
-  assert.equal(teacherEmailAllowed("t@gmail.com"), false);
-  delete process.env.TEACHER_ALLOWED_DOMAINS;
+test("교사 입장 키: 업체 자동 인식, 찾기 값은 결정적이고 원문을 담지 않음, 복구 코드 형식", () => {
+  assert.equal(detectProvider("AIzaSyFakeFakeFakeFake"), "gemini");
+  assert.equal(detectProvider("sk-proj-fakefakefake"), "openai");
+  const k = "sk-fake-0123456789abcdefghij";
+  assert.equal(keyLookup(k), keyLookup(` ${k} `));
+  assert.notEqual(keyLookup(k), keyLookup(k + "x"));
+  assert.ok(!keyLookup(k).includes("0123456789"));
+  const r = newRecoveryCode();
+  assert.match(r, /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/);
+  assert.equal(recoveryLookup(r), recoveryLookup(r.toLowerCase().replaceAll("-", " ")));
 });

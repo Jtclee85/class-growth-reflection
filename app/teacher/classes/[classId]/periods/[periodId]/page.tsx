@@ -22,7 +22,7 @@ export default async function ProgressPage({ params }: { params: Promise<{ class
   const accepting = periodAcceptsAnswers(p);
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <PeriodTabs classId={cls.id} period={p} current="progress" />
 

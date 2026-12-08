@@ -29,7 +29,7 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
   const base = `/teacher/classes/${cls.id}/periods/${p.id}/reviews`;
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <PeriodTabs classId={cls.id} period={p} current="reviews" />
       <div className="row-between" style={{ marginBottom: 12 }}>

@@ -10,7 +10,7 @@ export default async function ExportPage({ params }: { params: Promise<{ classId
   const { t, cls, p } = await loadPeriod(classId, periodId);
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <PeriodTabs classId={cls.id} period={p} current="export" />
       <div className="grid-2">

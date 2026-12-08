@@ -13,7 +13,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ class
      SELECT 1 FROM peer_responses r JOIN peer_assignments a ON a.id = r.assignment_id WHERE a.period_id = $1 LIMIT 1`, [p.id]));
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="overview" />
       <PeriodTabs classId={cls.id} period={p} current="settings" />
       <SettingsForm period={p} answered={answered} />

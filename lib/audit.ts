@@ -2,7 +2,7 @@ import type pg from "pg";
 import { q } from "./db";
 
 export type Actor =
-  | { kind: "teacher"; id: string; email: string }
+  | { kind: "teacher"; id: string; label: string }
   | { kind: "student"; id: string }
   | { kind: "system" };
 
@@ -20,7 +20,7 @@ export async function audit(
     [
       actor.kind,
       actor.kind === "system" ? null : actor.id,
-      actor.kind === "teacher" ? actor.email : null,
+      actor.kind === "teacher" ? actor.label : null,
       classId,
       action,
       JSON.stringify(detail),

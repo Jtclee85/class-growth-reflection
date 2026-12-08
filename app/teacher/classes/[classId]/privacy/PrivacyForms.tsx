@@ -3,13 +3,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
 
-export function PrivacyForms({ classId, className, notice, retentionUntil, isOwner, archived, teachers }: {
-  classId: string; className: string; notice: string; retentionUntil: string | null; isOwner: boolean; archived: boolean; teachers: { email: string; role: string }[];
+export function PrivacyForms({ classId, className, notice, retentionUntil, isOwner, archived }: {
+  classId: string; className: string; notice: string; retentionUntil: string | null; isOwner: boolean; archived: boolean;
 }) {
   const router = useRouter();
   const [text, setText] = useState(notice);
   const [retention, setRetention] = useState(retentionUntil ?? "");
-  const [email, setEmail] = useState("");
   const [confirmName, setConfirmName] = useState("");
   const [msg, setMsg] = useState("");
   const patch = async (b: unknown, done: string) => {
@@ -33,16 +32,6 @@ export function PrivacyForms({ classId, className, notice, retentionUntil, isOwn
           <div className="field" style={{ marginBottom: 0 }}><label htmlFor="ret">삭제 예정일</label><input id="ret" type="date" value={retention} onChange={(e) => setRetention(e.target.value)} /></div>
           <button className="btn" type="button" onClick={() => patch({ retentionUntil: retention || null }, "보관 기간을 저장했습니다.")}>저장</button>
         </div>
-      </section>
-      <section className="panel">
-        <h2>학급 교사</h2>
-        <ul className="bullets">{teachers.map((t) => <li key={t.email}>{t.email} · {t.role === "owner" ? "담당" : "공동"}</li>)}</ul>
-        {isOwner ? (
-          <div className="row" style={{ alignItems: "flex-end", marginTop: 8 }}>
-            <div className="field" style={{ flex: 1, minWidth: 200, marginBottom: 0 }}><label htmlFor="co">공동 교사 이메일 (이 앱에 한 번 로그인한 계정)</label><input id="co" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-            <button className="btn" type="button" onClick={async () => { const r = await api("POST", `/api/classes/${classId}/teachers`, { email }); setMsg(r.ok ? "추가했습니다." : r.data.error ?? "실패"); router.refresh(); }}>추가</button>
-          </div>
-        ) : null}
       </section>
       <section className="panel">
         <h2>학급 보관·삭제</h2>

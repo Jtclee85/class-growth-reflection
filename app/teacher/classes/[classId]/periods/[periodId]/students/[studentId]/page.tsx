@@ -32,7 +32,7 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
 
   return (
     <main className="shell-wide">
-      <TeacherTop email={t.email} />
+      <TeacherTop label={t.label} />
       <div className="row-between" style={{ marginBottom: 16 }}>
         <div>
           <p className="muted" style={{ margin: 0 }}><Link href={base}>{cls.name} · {p.title}</Link> / 학생별 근거</p>

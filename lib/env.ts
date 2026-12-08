@@ -11,10 +11,10 @@ export function isProduction(): boolean {
   return process.env.VERCEL_ENV === "production";
 }
 
-export function devLoginEnabled(): boolean {
-  return process.env.DEV_LOGIN_ENABLED === "true" && !isProduction();
-}
-
-export function googleConfigured(): boolean {
-  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+/**
+ * 자동 테스트 전용: 처음 들어올 때 AI 업체에 키를 확인하는 단계를 건너뛴다.
+ * 운영(VERCEL_ENV=production)에서는 값과 무관하게 항상 확인한다.
+ */
+export function skipAiKeyCheck(): boolean {
+  return process.env.TEST_SKIP_AI_KEY_CHECK === "true" && !isProduction();
 }
