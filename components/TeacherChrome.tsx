@@ -50,7 +50,7 @@ export function PeriodTabs({ classId, period, current }: { classId: string; peri
       </div>
       <Tabs current={current} items={[
         { key: "progress", href: base, label: "진행 현황" },
-        { key: "settings", href: `${base}/settings`, label: "설문 설정" },
+        { key: "settings", href: `${base}/settings`, label: "기간·설문" },
         { key: "assignments", href: `${base}/assignments`, label: "동료평가 배정" },
         { key: "reviews", href: `${base}/reviews`, label: "서술 검토" },
         { key: "release", href: `${base}/release`, label: "결과 공개" },

@@ -2,7 +2,7 @@ import type pg from "pg";
 import { q1 } from "./db";
 import { HttpError } from "./http";
 import type { TeacherSession } from "./session";
-import type { SurveyConfig } from "./survey";
+import { DEFAULT_CONFIG, FIXED_PERIOD, type SurveyConfig } from "./survey";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -70,17 +70,23 @@ export async function requirePeriodForTeacher(t: TeacherSession, periodId: unkno
     db,
   );
   if (!p) throw new HttpError(404, "평가 기간을 찾을 수 없습니다.");
-  return p;
+  return fixed(p);
 }
 
 /** 학생이 볼 수 있는 현재 평가 기간: 자기 학급에서 열려 있거나 결과가 공개된 가장 최근 기간 */
 export async function currentPeriodForStudent(classId: string): Promise<PeriodRow | null> {
-  return q1<PeriodRow>(
+  const p = await q1<PeriodRow>(
     `SELECT ${PERIOD_COLS} FROM evaluation_periods p
      WHERE p.class_id = $1 AND (p.status IN ('open', 'closed'))
      ORDER BY (p.status = 'open') DESC, p.starts_on DESC, p.created_at DESC LIMIT 1`,
     [classId],
   );
+  return p && fixed(p);
+}
+
+/** 설문은 고정: 문항·선택 개수·동료평가 방식은 코드의 값을 쓴다. */
+function fixed(p: PeriodRow): PeriodRow {
+  return { ...p, config: DEFAULT_CONFIG, ...FIXED_PERIOD };
 }
 
 export async function requireStudentInClass(classId: string, studentId: unknown, db?: pg.PoolClient) {

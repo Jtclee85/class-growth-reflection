@@ -93,16 +93,20 @@ test("교사 A: 학급·명단·기간·배정 준비", { skip }, async () => {
   assert.equal(p.status, 201);
   ctx.periodId = p.data.id;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
-  const upd = await A.json("PATCH", `/api/periods/${ctx.periodId}`, { status: "open", startsOn: today, endsOn: today, peersPerStudent: 3, minPeerResponses: 2 });
+  const upd = await A.json("PATCH", `/api/periods/${ctx.periodId}`, { status: "open", startsOn: today, endsOn: today });
   assert.equal(upd.status, 200, JSON.stringify(upd.data));
   const asg = await A.json("POST", `/api/periods/${ctx.periodId}/assignments`, { action: "sync" });
   assert.equal(asg.status, 200);
-  assert.equal(asg.data.added, 18);
+  assert.equal(asg.data.added, 30, "고정: 한 명당 친구 5명");
   const rows = (await db.query(`SELECT evaluator_id, target_id FROM peer_assignments WHERE period_id = $1 AND active`, [ctx.periodId])).rows;
   assert.ok(rows.every((x) => x.evaluator_id !== x.target_id), "자기 자신 배정 없음");
   const inc = new Map<string, number>();
   rows.forEach((x) => inc.set(x.target_id, (inc.get(x.target_id) ?? 0) + 1));
-  assert.deepEqual([...new Set(inc.values())], [3], "모두 3건씩 받음");
+  assert.deepEqual([...new Set(inc.values())], [5], "모두 5건씩 받음");
+  // 설문 설정은 고정: 바꾸려는 값은 무시된다
+  const tried = await A.json("PATCH", `/api/periods/${ctx.periodId}`, { peersPerStudent: 1, minPeerResponses: 2, config: { traits: [] } });
+  assert.equal(tried.status, 200);
+  assert.equal((await db.query(`SELECT peers_per_student FROM evaluation_periods WHERE id = $1`, [ctx.periodId])).rows[0].peers_per_student, 5);
 });
 
 test("다른 학급 자료 조회 차단 (교사 B)", { skip }, async () => {
@@ -272,15 +276,17 @@ test("결과 공개 전 비공개, 미검토·제외 서술과 평가자 정보 
   let page = await s2.html("/student/result");
   assert.ok(page.text.includes("아직 결과가 공개되지 않았어요"));
 
-  // 교사 A 검토: NAMES[2] 가 받은 응답 3건 중 1건 원문 공개, 1건 수정 공개, 1건 제외. NAMES[1] 은 미검토로 둔다.
+  // 교사 A 검토: NAMES[2] 가 받은 응답 5건 중 2건 원문 공개, 1건 수정 공개, 2건 제외(공개 3건 = 최소 3). NAMES[1] 은 미검토로 둔다.
   const rs = (await db.query(
     `SELECT r.id, r.revision, t.name AS tg FROM peer_responses r JOIN peer_assignments a ON a.id = r.assignment_id JOIN students t ON t.id = a.target_id
      WHERE a.period_id = $1 ORDER BY t.number, r.id`, [ctx.periodId])).rows;
   const for2 = rs.filter((r) => r.tg === NAMES[2]);
-  assert.equal(for2.length, 3);
+  assert.equal(for2.length, 5);
   assert.equal((await A.json("PUT", `/api/periods/${ctx.periodId}/reviews/${for2[0].id}`, { decision: "approved", revision: for2[0].revision })).status, 200);
   assert.equal((await A.json("PUT", `/api/periods/${ctx.periodId}/reviews/${for2[1].id}`, { decision: "edited", revision: for2[1].revision, publicTexts: { behavior: `체육 시간에 친구를 도와주었다 ${MARK.edited}`, thanks: "", suggestion: "발표 때 목소리를 조금 크게 해 보자", cheer: "" } })).status, 200);
   assert.equal((await A.json("PUT", `/api/periods/${ctx.periodId}/reviews/${for2[2].id}`, { decision: "excluded", revision: for2[2].revision })).status, 200);
+  assert.equal((await A.json("PUT", `/api/periods/${ctx.periodId}/reviews/${for2[3].id}`, { decision: "approved", revision: for2[3].revision })).status, 200);
+  assert.equal((await A.json("PUT", `/api/periods/${ctx.periodId}/reviews/${for2[4].id}`, { decision: "excluded", revision: for2[4].revision })).status, 200);
   // 학생은 검토 API 호출 불가
   assert.equal((await s2.json("PUT", `/api/periods/${ctx.periodId}/reviews/${for2[0].id}`, { decision: "approved", revision: 1 })).status, 401);
   // NAMES[3]..[5] 는 모두 승인
@@ -296,7 +302,7 @@ test("결과 공개 전 비공개, 미검토·제외 서술과 평가자 정보 
   const evaluatorsOf2 = (await db.query(`SELECT e.name FROM peer_assignments a JOIN students e ON e.id = a.evaluator_id WHERE a.period_id = $1 AND a.target_id = $2`, [ctx.periodId, ctx.ids.get(NAMES[2])])).rows.map((r) => r.name);
   const excludedEvaluator = (await db.query(`SELECT e.name FROM peer_responses r JOIN peer_assignments a ON a.id = r.assignment_id JOIN students e ON e.id = a.evaluator_id WHERE r.id = $1`, [for2[2].id])).rows[0].name;
   assert.ok(!page.text.includes(`${excludedEvaluator}가 봤는데`), "제외된 서술 비노출");
-  assert.ok(evaluatorsOf2.length === 3);
+  assert.ok(evaluatorsOf2.length === 5);
   assert.ok(!/evaluator|평가자:/i.test(page.text), "평가자 필드 비노출");
   // 다른 학생 결과 조회 시도: 쿼리스트링으로 다른 ID 를 넣어도 본인 결과만
   const other = await s2.html(`/student/result?studentId=${ctx.ids.get(NAMES[3])}`);
@@ -361,7 +367,7 @@ test("엑셀 내보내기: 시트·한글·행 수·평가자 기본 제외·수
   const rowsOf = (name: string) => wb.getWorksheet(name)!.rowCount - 2;
   assert.equal(rowsOf("1 학생별 요약"), 6);
   assert.equal(rowsOf("2 자기평가 원자료"), 2);
-  assert.equal(rowsOf("3 동료평가 원자료"), 18);
+  assert.equal(rowsOf("3 동료평가 원자료"), 30);
   assert.equal(rowsOf("4 교사 관찰 기록"), 1);
   assert.equal(rowsOf("5 학생용 결과 및 AI 코칭"), 6);
   const peer = wb.getWorksheet("3 동료평가 원자료")!;

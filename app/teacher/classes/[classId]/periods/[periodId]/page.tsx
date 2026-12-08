@@ -27,7 +27,7 @@ export default async function ProgressPage({ params }: { params: Promise<{ class
       <PeriodTabs classId={cls.id} period={p} current="progress" />
 
       <div className="row" style={{ marginBottom: 16 }}>
-        {p.status === "draft" ? <ActionButton method="PATCH" url={`/api/periods/${p.id}`} body={{ status: "open" }} label="응답 받기 시작" className="btn btn-primary btn-sm" confirm="학생들이 응답을 시작할 수 있게 엽니다. 설문 설정과 동료평가 배정을 확인했나요?" /> : null}
+        {p.status === "draft" ? <ActionButton method="PATCH" url={`/api/periods/${p.id}`} body={{ status: "open" }} label="응답 받기 시작" className="btn btn-primary btn-sm" confirm="학생들이 응답을 시작할 수 있게 엽니다. 동료평가 배정을 확인했나요?" /> : null}
         {p.status === "open" ? <ActionButton method="PATCH" url={`/api/periods/${p.id}`} body={{ status: "closed" }} label="응답 마감" confirm="응답을 마감하면 학생이 더 이상 저장·제출할 수 없습니다." /> : null}
         {p.status === "closed" ? <ActionButton method="PATCH" url={`/api/periods/${p.id}`} body={{ status: "open" }} label="응답 다시 열기" /> : null}
         {p.status === "open" && !accepting ? <span className="tag tag-warn">열려 있지만 오늘은 응답 기간({p.starts_on}~{p.ends_on}) 밖입니다</span> : null}

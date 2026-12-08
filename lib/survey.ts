@@ -80,7 +80,15 @@ export const DEFAULT_CONFIG: SurveyConfig = {
   },
 };
 
-// ---------- 교사 설정 검증 ----------
+/** 고정 운영값: 동료평가는 배정 방식, 한 명당 친구 5명(인원이 적으면 자동 축소), 결과 공개는 승인 응답 3개 이상, 제출 후 수정 불가 */
+export const FIXED_PERIOD = {
+  peer_mode: "assigned" as const,
+  peers_per_student: 5,
+  min_peer_responses: 3,
+  allow_edit_after_submit: false,
+};
+
+// ---------- 설정 검증 (고정 설문 자체 점검용) ----------
 
 const textItemSchema = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/),
