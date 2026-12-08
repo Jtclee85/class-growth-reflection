@@ -1,5 +1,5 @@
 import { q } from "./db";
-import { aiJson, maskNames } from "./ai";
+import { aiJson, maskNames, type AiConfig } from "./ai";
 import type { PeriodRow } from "./authz";
 import { buildEvidence, buildStudentResult, ruleCoaching, ruleDraft, sanitizeCoaching, sanitizeDraft } from "./results";
 
@@ -15,7 +15,7 @@ const COACH_SYSTEM = `너는 초등학교 담임교사를 돕는 성장 코치�
 - 초등학생이 이해할 수 있는 쉬운 존댓말 문장으로 쓴다. 이모지는 쓰지 않는다.
 JSON 형식: {"encouragement": "격려 2~3문장", "suggestionSummary": "친구 성장 제안 요약 1~2문장(없으면 빈 문자열)", "commonPoints": "자기평가와 친구 평가의 공통점 1문장(없으면 빈 문자열)", "actionPlan": ["작은 행동 1", "작은 행동 2", "작은 행동 3"]}`;
 
-export async function generateCoaching(p: PeriodRow, studentId: string, useAi: boolean) {
+export async function generateCoaching(p: PeriodRow, studentId: string, ai: AiConfig | null) {
   const result = await buildStudentResult(p, studentId);
   const names = await classNames(p.class_id);
   const input = {
@@ -38,9 +38,9 @@ export async function generateCoaching(p: PeriodRow, studentId: string, useAi: b
   let coaching = null;
   let meta: { provider: string; model: string } | null = null;
   let error: string | null = null;
-  if (useAi) {
+  if (ai) {
     try {
-      const r = await aiJson(COACH_SYSTEM, JSON.stringify(input));
+      const r = await aiJson(ai, COACH_SYSTEM, JSON.stringify(input));
       coaching = sanitizeCoaching(r.data);
       meta = r.meta;
       if (!coaching) error = "AI 응답 형식이 맞지 않아 규칙 기반 코칭으로 대체했습니다.";
@@ -71,7 +71,7 @@ const DRAFT_SYSTEM = `너는 초등학교 교사의 학교생활기록부 '행�
 - 근거가 부족한 영역은 문장을 만들지 말고 checks 에 "추가 관찰 필요: 무엇을 관찰하면 되는지"를 적는다.
 JSON 형식: {"sentences": [{"text": "...", "kind": "strength|growth|general", "sources": ["O1", "A2"]}], "checks": ["..."]}`;
 
-export async function generateDraft(p: PeriodRow, studentId: string, useAi: boolean) {
+export async function generateDraft(p: PeriodRow, studentId: string, ai: AiConfig | null) {
   const ev = await buildEvidence(p, studentId);
   const names = await classNames(p.class_id);
   const scope = {
@@ -85,10 +85,10 @@ export async function generateDraft(p: PeriodRow, studentId: string, useAi: bool
   let draft = null;
   let meta: { provider: string; model: string } | null = null;
   let error: string | null = null;
-  if (useAi && ev.items.length) {
+  if (ai && ev.items.length) {
     try {
       const payload = ev.items.map((i) => ({ id: i.id, text: maskNames(i.text, names) }));
-      const r = await aiJson(DRAFT_SYSTEM, JSON.stringify({ evidence: payload }));
+      const r = await aiJson(ai, DRAFT_SYSTEM, JSON.stringify({ evidence: payload }));
       draft = sanitizeDraft(r.data, ev);
       meta = r.meta;
     } catch (e) {

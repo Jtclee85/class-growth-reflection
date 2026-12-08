@@ -15,13 +15,6 @@ export function devLoginEnabled(): boolean {
   return process.env.DEV_LOGIN_ENABLED === "true" && !isProduction();
 }
 
-function list(v: string | undefined): string[] {
-  return (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-}
-
-export const envTeacherEmails = () => list(process.env.TEACHER_ALLOWED_EMAILS);
-export const adminEmails = () => list(process.env.ADMIN_EMAILS);
-
 export function googleConfigured(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }

@@ -1,7 +1,7 @@
 import { q } from "@/lib/db";
 import { loadClass } from "@/lib/teacher-view";
 import { ClassHeader, TeacherTop } from "@/components/TeacherChrome";
-import { aiStatus } from "@/lib/ai";
+import { aiStatusFor } from "@/lib/ai";
 import { CHECKLIST, DEFAULT_NOTICE } from "@/lib/privacy";
 import { PrivacyForms } from "./PrivacyForms";
 
@@ -18,7 +18,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ classI
      ORDER BY at DESC LIMIT 20`,
     [cls.id],
   );
-  const ai = aiStatus();
+  const ai = await aiStatusFor(t.id);
   return (
     <main className="shell-wide">
       <TeacherTop email={t.email} />
@@ -35,7 +35,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ classI
           <section className="panel">
             <h2>AI 처리 현황</h2>
             <dl className="kv">
-              <dt>사용 업체</dt><dd>{ai.available ? `${ai.provider} (${ai.model})` : "설정 안 됨 — 규칙 기반 문장만 사용"}</dd>
+              <dt>사용 업체</dt><dd>{ai.available ? `${ai.provider} (${ai.model})` : "내 키 미등록 — 규칙 기반 문장만 사용 (각 교사가 자기 키를 등록해 씀)"}</dd>
               <dt>보내는 내용</dt><dd>이름을 가린 자기평가·교사 승인 동료평가 문구·교사 관찰 기록</dd>
               <dt>보내지 않는 내용</dt><dd>학생 실명, 평가자 정보, 접속 코드, 검토 전 동료평가 원문(학생 코칭)</dd>
             </dl>

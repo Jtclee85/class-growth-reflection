@@ -19,7 +19,7 @@ export function DevLogin() {
       }}
     >
       <p className="tag tag-warn">개발·미리보기 전용</p>
-      <p className="muted">운영 환경에서는 표시되지 않습니다. 승인 목록에 있는 가상 교사 계정만 사용할 수 있습니다.</p>
+      <p className="muted">운영 환경에서는 표시되지 않습니다. 가상 이메일(@example.com)만 사용하세요.</p>
       <div className="field"><label htmlFor="dev-email">교사 이메일</label><input id="dev-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
       {err ? <div className="notice notice-danger" role="alert" style={{ marginBottom: 12 }}>{err}</div> : null}
       <button className="btn" type="submit">개발용 로그인</button>

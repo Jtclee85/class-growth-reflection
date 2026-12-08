@@ -1,14 +1,18 @@
-import { adminEmails, envTeacherEmails } from "./env";
 import { q1 } from "./db";
 
-export function isAdminEmail(email: string) {
-  return adminEmails().includes(email.toLowerCase());
+function list(v: string | undefined): string[] {
+  return (v ?? "").split(",").map((s) => s.trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
 }
 
-export async function isApprovedTeacher(email: string): Promise<boolean> {
-  const e = email.toLowerCase();
-  if (envTeacherEmails().includes(e) || isAdminEmail(e)) return true;
-  return Boolean(await q1(`SELECT 1 FROM approved_teacher_emails WHERE email = $1`, [e]));
+/**
+ * 관리자 승인 없이, 이메일 인증이 된 Google 계정이면 누구나 교사로 쓸 수 있다.
+ * 학교 도메인으로만 제한하고 싶으면 TEACHER_ALLOWED_DOMAINS(예: ice.go.kr)를 설정한다.
+ */
+export function teacherEmailAllowed(email: string): boolean {
+  const domains = list(process.env.TEACHER_ALLOWED_DOMAINS);
+  if (!domains.length) return true;
+  const host = email.toLowerCase().split("@")[1] ?? "";
+  return domains.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
 export async function upsertTeacher(email: string, name: string) {

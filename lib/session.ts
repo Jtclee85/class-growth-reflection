@@ -8,7 +8,7 @@ const STUDENT_COOKIE = "cg_student";
 const TEACHER_TTL_H = 12;
 const STUDENT_TTL_H = 3;
 
-export type TeacherSession = { kind: "teacher"; id: string; email: string; name: string; isAdmin: boolean };
+export type TeacherSession = { kind: "teacher"; id: string; email: string; name: string };
 export type StudentSession = {
   kind: "student";
   id: string;
@@ -65,10 +65,10 @@ export async function getTeacher(): Promise<TeacherSession | null> {
     [sha256(token)],
   );
   if (!row) return null;
-  // 승인 목록에서 빠진 교사는 기존 세션도 즉시 무효
-  const { isApprovedTeacher, isAdminEmail } = await import("./teachers");
-  if (!(await isApprovedTeacher(row.email))) return null;
-  return { kind: "teacher", id: row.id, email: row.email, name: row.display_name, isAdmin: isAdminEmail(row.email) };
+  // 허용 도메인 설정이 바뀌면 기존 세션도 즉시 무효
+  const { teacherEmailAllowed } = await import("./teachers");
+  if (!teacherEmailAllowed(row.email)) return null;
+  return { kind: "teacher", id: row.id, email: row.email, name: row.display_name };
 }
 
 export async function getStudent(): Promise<StudentSession | null> {

@@ -58,25 +58,3 @@ export function CreatePeriodForm({ classId }: { classId: string }) {
     </form>
   );
 }
-
-export function ApproveTeacherForm() {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [msg, setMsg] = useState("");
-  const send = async (approve: boolean) => {
-    const r = await api("POST", "/api/admin/teachers", { email, approve });
-    setMsg(r.ok ? (approve ? "승인했습니다." : "승인을 해제했습니다.") : r.data.error ?? "실패");
-    router.refresh();
-  };
-  return (
-    <form className="panel" onSubmit={(e) => { e.preventDefault(); void send(true); }}>
-      <h2>교사 계정 승인 (관리자)</h2>
-      <div className="row" style={{ alignItems: "flex-end" }}>
-        <div className="field" style={{ flex: 1, minWidth: 220, marginBottom: 0 }}><label htmlFor="ae">교사 Google 이메일</label><input id="ae" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <button className="btn" type="submit">승인</button>
-        <button className="btn btn-danger" type="button" onClick={() => send(false)}>승인 해제</button>
-      </div>
-      {msg ? <p className="muted" role="status" style={{ marginTop: 8 }}>{msg}</p> : null}
-    </form>
-  );
-}

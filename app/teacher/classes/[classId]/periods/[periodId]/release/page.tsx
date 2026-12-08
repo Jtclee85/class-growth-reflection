@@ -1,7 +1,7 @@
 import { loadPeriod } from "@/lib/teacher-view";
 import { classProgress } from "@/lib/progress";
 import { q } from "@/lib/db";
-import { aiStatus } from "@/lib/ai";
+import { aiStatusFor } from "@/lib/ai";
 import { ClassHeader, PeriodTabs, TeacherTop } from "@/components/TeacherChrome";
 import { ActionButton } from "@/components/ActionButton";
 import { BatchGenerate } from "@/components/BatchGenerate";
@@ -17,7 +17,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ classI
   const coached = await q<{ student_id: string; coaching_source: string; generated_at: string; last_error: string | null }>(
     `SELECT student_id, coaching_source, generated_at, last_error FROM student_results WHERE period_id = $1`, [p.id]);
   const coachMap = new Map(coached.map((c) => [c.student_id, c]));
-  const ai = aiStatus();
+  const ai = await aiStatusFor(t.id);
   return (
     <main className="shell-wide">
       <TeacherTop email={t.email} />
@@ -42,7 +42,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ classI
         </section>
         <section className="panel">
           <h2>학생 코칭 만들기</h2>
-          <p className="muted">{ai.available ? `AI(${ai.provider}) 사용 가능. 이름을 가리고 승인된 문구만 보냅니다.` : "AI 키가 없어 규칙 기반 코칭으로 만듭니다."} 실패해도 규칙 기반 문장으로 대체되며 응답 자료에는 영향이 없습니다.</p>
+          <p className="muted">{ai.available ? `내 AI 키(${ai.provider}) 사용. 이름을 가리고 승인된 문구만 보냅니다.` : "내 AI 키가 등록되지 않아 규칙 기반 코칭으로 만듭니다(내 설정에서 등록)."} 실패해도 규칙 기반 문장으로 대체되며 응답 자료에는 영향이 없습니다.</p>
           <BatchGenerate kind="coaching" periodId={p.id} studentIds={rows.map((r) => r.id)} aiAvailable={ai.available} />
         </section>
       </div>

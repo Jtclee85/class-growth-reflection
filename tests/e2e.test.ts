@@ -72,7 +72,10 @@ before(async () => {
   assert.equal((await A.json("POST", "/api/auth/dev-login", { email: TEACHER_A })).status, 200);
   assert.equal((await B.json("POST", "/api/auth/dev-login", { email: TEACHER_B })).status, 200);
 });
-after(async () => { await db.end(); });
+after(async () => {
+  await db.query(`DELETE FROM teacher_ai_settings WHERE teacher_id IN (SELECT id FROM teachers WHERE email = $1)`, [TEACHER_A]).catch(() => {});
+  await db.end();
+});
 
 test("교사 A: 학급·명단·기간·배정 준비", { skip }, async () => {
   const c = await A.json("POST", "/api/classes", { schoolYear: 2026, name: `가상 6학년 ${tag}` });
@@ -111,13 +114,23 @@ test("다른 학급 자료 조회 차단 (교사 B)", { skip }, async () => {
   assert.equal((await B.html(`/teacher/classes/${ctx.classId}/periods/${ctx.periodId}/export`)).status, 404);
 });
 
-test("승인되지 않은 교사·교차 출처 요청 차단", { skip }, async () => {
+test("승인 없이 누구나 교사로 시작, 가짜 로그인은 가상 도메인만, 교차 출처 차단", { skip }, async () => {
   const x = new Client();
-  assert.equal((await x.json("POST", "/api/auth/dev-login", { email: "not.approved@example.com" })).status, 403);
+  assert.equal((await x.json("POST", "/api/auth/dev-login", { email: "real.person@school.kr" })).status, 403, "가상 도메인 외 가짜 로그인 불가");
+  assert.equal((await x.json("GET", `/api/classes/${ctx.classId}/students`)).status, 401);
+  const n = new Client();
+  assert.equal((await n.json("POST", "/api/auth/dev-login", { email: `new.${tag.toLowerCase()}@example.com` })).status, 200, "승인 절차 없음");
+  const c = await n.json("POST", "/api/classes", { schoolYear: 2026, name: `새교사${tag}` });
+  assert.equal(c.status, 201);
+  assert.match(c.data.classCode ?? (await db.query(`SELECT class_code FROM classes WHERE id = $1`, [c.data.id])).rows[0].class_code, /^[A-Z0-9]{6,10}$/);
+  assert.equal((await n.json("GET", `/api/classes/${ctx.classId}/students`)).status, 404, "남의 학급은 못 봄");
+  // 로그인한 적 없는 계정은 공동 교사로 추가 불가
+  assert.equal((await n.json("POST", `/api/classes/${c.data.id}/teachers`, { email: "nobody.ever@example.com" })).status, 400);
+  await db.query(`DELETE FROM classes WHERE id = $1`, [c.data.id]);
   const evil = new Client("https://evil.example");
   evil.cookies = new Map(A.cookies);
   assert.equal((await evil.json("POST", "/api/classes", { schoolYear: 2026, name: "x" })).status, 403);
-  assert.equal((await x.json("GET", `/api/classes/${ctx.classId}/students`)).status, 401);
+  assert.equal((await evil.json("PUT", "/api/teacher/ai-settings", { provider: "openai", apiKey: "x".repeat(30), test: false })).status, 403);
 });
 
 test("접속 코드 추측 방지: 이름만으로 로그인 불가, 연속 실패 잠금", { skip }, async () => {
@@ -232,8 +245,27 @@ test("결과 공개 전 비공개, 미검토·제외 서술과 평가자 정보 
   assert.ok(p1.text.includes("충분하지 않아"));
 });
 
+test("교사별 AI 키: 암호화 저장, 원문 비반환, 키 없으면 AI 요청 거절", { skip }, async () => {
+  const sid = ctx.ids.get(NAMES[2])!;
+  assert.deepEqual((await A.json("GET", "/api/teacher/ai-settings")).data, { configured: false });
+  assert.equal((await A.json("POST", `/api/periods/${ctx.periodId}/students/${sid}/coaching`, { useAi: true })).status, 400, "키 없이 AI 요청 거절");
+  const fake = `sk-fake-invalid-${tag}-0000wxyz`;
+  const put = await A.json("PUT", "/api/teacher/ai-settings", { provider: "openai", apiKey: fake, test: false });
+  assert.equal(put.status, 200);
+  const got = await A.json("GET", "/api/teacher/ai-settings");
+  assert.equal(got.data.configured, true);
+  assert.equal(got.data.keyHint, "…wxyz");
+  assert.ok(!JSON.stringify(got.data).includes(fake) && !JSON.stringify(put.data).includes(fake), "키 원문 비반환");
+  const row = (await db.query(`SELECT key_encrypted FROM teacher_ai_settings t JOIN teachers x ON x.id = t.teacher_id WHERE x.email = $1`, [TEACHER_A])).rows[0];
+  assert.ok(row.key_encrypted.startsWith("v1:") && !row.key_encrypted.includes(fake), "암호화 저장");
+  assert.deepEqual((await B.json("GET", "/api/teacher/ai-settings")).data, { configured: false }, "교사마다 따로");
+  const audits = (await db.query(`SELECT detail::text AS d FROM audit_logs WHERE action = 'ai_key.save' AND actor_email = $1`, [TEACHER_A])).rows;
+  assert.ok(audits.length && audits.every((a: { d: string }) => !a.d.includes(fake)), "감사 기록에 키 없음");
+});
+
 test("AI 장애 시에도 설문 저장·코칭·초안은 대체 동작", { skip }, async () => {
   const sid = ctx.ids.get(NAMES[2])!;
+  // 교사 A 는 앞 테스트에서 유효하지 않은 가짜 키를 등록해 둔 상태
   const c = await A.json("POST", `/api/periods/${ctx.periodId}/students/${sid}/coaching`, { useAi: true });
   assert.equal(c.status, 200);
   assert.equal(c.data.source, "rule");

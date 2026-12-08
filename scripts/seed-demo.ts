@@ -21,7 +21,6 @@ const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).forma
 const year = Number(today.slice(0, 4));
 await db.query("BEGIN");
 const t = (await db.query(`INSERT INTO teachers (email, display_name) VALUES ($1, '가상 교사') ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id`, [email])).rows[0];
-await db.query(`INSERT INTO approved_teacher_emails (email, note) VALUES ($1, '가상 데이터 시드') ON CONFLICT DO NOTHING`, [email]);
 const code = process.env.SEED_CLASS_CODE ?? "DEMO26";
 await db.query(`DELETE FROM classes WHERE class_code = $1`, [code]);
 const c = (await db.query(`INSERT INTO classes (school_year, name, class_code, retention_until, created_by) VALUES ($1, '가상 6학년 1반', $2, $3, $4) RETURNING id`, [year, code, `${year + 1}-02-28`, t.id])).rows[0];

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { q } from "@/lib/db";
 import { loadTeacher } from "@/lib/teacher-view";
 import { TeacherTop } from "@/components/TeacherChrome";
-import { ApproveTeacherForm, CreateClassForm } from "@/components/Forms";
+import { CreateClassForm } from "@/components/Forms";
+import { teacherAiStatus } from "@/lib/ai";
 
 export const metadata = { title: "학급" };
 
@@ -15,11 +16,26 @@ export default async function TeacherHome() {
      ORDER BY c.archived_at NULLS FIRST, c.school_year DESC, c.name`,
     [t.id],
   );
-  const approved = t.isAdmin ? await q<{ email: string }>(`SELECT email FROM approved_teacher_emails ORDER BY email`) : [];
+  const ai = await teacherAiStatus(t.id);
   return (
     <main className="shell-wide">
       <TeacherTop email={t.email} />
       <h1>내 학급</h1>
+      {classes.length === 0 ? (
+        <div className="panel" style={{ marginBottom: 16 }}>
+          <h2>처음 쓰는 순서</h2>
+          <ol className="bullets">
+            <li>아래에서 학급을 만듭니다. 학급 코드는 자동으로 생깁니다.</li>
+            <li>명단을 붙여 넣고 학생별 접속 코드를 발급해 인쇄합니다.</li>
+            <li>평가 기간을 만들고 응답을 엽니다.</li>
+            <li>학생에게 접속 주소, 학급 코드, 개인 접속 코드를 나눠 줍니다.</li>
+          </ol>
+        </div>
+      ) : null}
+      <div className={`notice ${ai.configured ? "notice-ok" : ""}`} style={{ marginBottom: 16 }}>
+        {ai.configured ? `AI 코칭·행특 초안에 내 ${ai.provider === "openai" ? "OpenAI" : "Gemini"} 키(${ai.keyHint})를 씁니다.` : "AI 키가 등록되지 않아 코칭과 행특 초안은 규칙 기반 문장으로 만들어집니다."}{" "}
+        <Link href="/teacher/settings">{ai.configured ? "키 관리" : "내 AI 키 등록하기"}</Link>
+      </div>
       {classes.length ? (
         <div className="table-wrap" style={{ marginBottom: 24 }}>
           <table>
@@ -40,12 +56,6 @@ export default async function TeacherHome() {
       ) : <div className="empty" style={{ marginBottom: 24 }}>아직 학급이 없습니다. 아래에서 학급을 만들어 시작하세요.</div>}
       <div className="stack">
         <CreateClassForm />
-        {t.isAdmin ? (
-          <>
-            <ApproveTeacherForm />
-            <p className="muted">DB 승인 목록: {approved.length ? approved.map((a) => a.email).join(", ") : "없음"} (환경 변수 TEACHER_ALLOWED_EMAILS 계정은 별도로 허용)</p>
-          </>
-        ) : null}
       </div>
     </main>
   );

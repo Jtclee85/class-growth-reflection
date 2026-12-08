@@ -39,7 +39,7 @@ export function PrivacyForms({ classId, className, notice, retentionUntil, isOwn
         <ul className="bullets">{teachers.map((t) => <li key={t.email}>{t.email} · {t.role === "owner" ? "담당" : "공동"}</li>)}</ul>
         {isOwner ? (
           <div className="row" style={{ alignItems: "flex-end", marginTop: 8 }}>
-            <div className="field" style={{ flex: 1, minWidth: 200, marginBottom: 0 }}><label htmlFor="co">공동 교사 이메일 (승인된 계정)</label><input id="co" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            <div className="field" style={{ flex: 1, minWidth: 200, marginBottom: 0 }}><label htmlFor="co">공동 교사 이메일 (이 앱에 한 번 로그인한 계정)</label><input id="co" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             <button className="btn" type="button" onClick={async () => { const r = await api("POST", `/api/classes/${classId}/teachers`, { email }); setMsg(r.ok ? "추가했습니다." : r.data.error ?? "실패"); router.refresh(); }}>추가</button>
           </div>
         ) : null}

@@ -5,7 +5,7 @@ export function TeacherTop({ email }: { email: string }) {
   return (
     <div className="topbar">
       <Link className="brand" href="/teacher">한 해 돌아보기 · 교사</Link>
-      <span className="row" style={{ gap: 4 }}><span className="muted">{email}</span><LogoutButton kind="teacher" /></span>
+      <span className="row" style={{ gap: 4 }}><span className="muted">{email}</span><Link className="btn btn-sm btn-ghost" href="/teacher/settings">내 설정</Link><LogoutButton kind="teacher" /></span>
     </div>
   );
 }

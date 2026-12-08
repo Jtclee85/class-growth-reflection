@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { loadPeriod } from "@/lib/teacher-view";
-import { aiStatus } from "@/lib/ai";
+import { aiStatusFor } from "@/lib/ai";
 import { buildEvidence, buildStudentResult, isReviewedCurrent, observationsFor, receivedPeerResponses, selfEvaluation, type Draft, type EvidenceItem } from "@/lib/results";
 import { traitLabel } from "@/lib/survey";
 import { TeacherTop } from "@/components/TeacherChrome";
@@ -26,7 +26,7 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
   const students = await q<{ id: string; number: number; name: string }>(`SELECT id, number, name FROM students WHERE class_id = $1 ORDER BY number`, [cls.id]);
   const idx = students.findIndex((s) => s.id === st.id);
   const base = `/teacher/classes/${cls.id}/periods/${p.id}`;
-  const ai = aiStatus();
+  const ai = await aiStatusFor(t.id);
   const evMap = new Map((report?.evidence ?? []).map((e) => [e.id, e]));
   const a = se?.answers;
 

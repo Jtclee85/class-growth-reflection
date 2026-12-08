@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { googleConfigured } from "@/lib/env";
 import { safeEqual } from "@/lib/security";
-import { isApprovedTeacher, upsertTeacher } from "@/lib/teachers";
+import { teacherEmailAllowed, upsertTeacher } from "@/lib/teachers";
 import { startTeacherSession } from "@/lib/session";
 import { audit } from "@/lib/audit";
 
@@ -45,9 +45,9 @@ export async function GET(req: Request) {
     if (payload.nonce !== saved.nonce) return fail("nonce");
     const email = String(payload.email ?? "").toLowerCase();
     if (!email || payload.email_verified !== true) return fail("unverified");
-    if (!(await isApprovedTeacher(email))) {
+    if (!teacherEmailAllowed(email)) {
       await audit({ kind: "system" }, "teacher.login.denied", null, { domain: email.split("@")[1] ?? "" });
-      return fail("not_approved");
+      return fail("domain_not_allowed");
     }
     const t = await upsertTeacher(email, String(payload.name ?? ""));
     await startTeacherSession(t.id);
