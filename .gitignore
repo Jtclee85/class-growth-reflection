@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+.vercel
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+# 실제 학생 자료, 내보내기 파일, DB 백업은 절대 커밋하지 않는다
+exports/
+*.xlsx
+*.csv
+*.dump
+*.sql.gz
+backups/
+test-output/
+.DS_Store

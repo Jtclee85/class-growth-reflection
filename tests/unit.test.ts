@@ -1,0 +1,140 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { planAssignments } from "../lib/assign.ts";
+import { safeCell } from "../lib/excel.ts";
+import { checkPeer, checkSelf, DEFAULT_CONFIG, configSchema } from "../lib/survey.ts";
+import { sanitizeDraft, ruleDraft, type Evidence } from "../lib/results.ts";
+import { parseRoster } from "../lib/roster.ts";
+import { maskNames } from "../lib/ai.ts";
+import { hashAccessCode, newAccessCode, verifyAccessCode, normalizeCode } from "../lib/security.ts";
+
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `s${i}`);
+
+test("배정: 자기 자신 제외, 학생당 k명, 받는 수 동일", () => {
+  for (const n of [2, 3, 6, 25, 31]) {
+    const k = Math.min(5, n - 1);
+    const plan = planAssignments(ids(n), 5).add;
+    assert.equal(plan.length, n * k);
+    assert.ok(plan.every((p) => p.evaluator !== p.target));
+    const pairs = new Set(plan.map((p) => `${p.evaluator}>${p.target}`));
+    assert.equal(pairs.size, plan.length, "중복 배정 없음");
+    const incoming = new Map<string, number>();
+    plan.forEach((p) => incoming.set(p.target, (incoming.get(p.target) ?? 0) + 1));
+    assert.ok([...incoming.values()].every((v) => v === k), `n=${n} 받는 수 모두 ${k}`);
+  }
+});
+
+test("배정: 기존 배정을 유지하며 전입생 빈자리 채우기 (차이 1 이하)", () => {
+  for (let round = 0; round < 40; round++) {
+  const base = planAssignments(ids(20), 5).add;
+  const withNew = [...ids(20), "new"];
+  // 앞의 절반은 이미 응답을 시작해 옮길 수 없다고 가정
+  const existing = base.map((p, i) => ({ ...p, movable: i >= base.length / 2 }));
+  const { add, remove } = planAssignments(withNew, 5, existing);
+  assert.ok(remove.every((r) => existing.find((e) => e.evaluator === r.evaluator && e.target === r.target)?.movable), "시작된 배정은 옮기지 않음");
+  const all = [...base.filter((p) => !remove.some((r) => r.evaluator === p.evaluator && r.target === p.target)), ...add];
+  assert.equal(new Set(all.map((p) => `${p.evaluator}>${p.target}`)).size, all.length, "중복 없음");
+  const out = new Map<string, number>();
+  const inc = new Map<string, number>();
+  all.forEach((p) => { out.set(p.evaluator, (out.get(p.evaluator) ?? 0) + 1); inc.set(p.target, (inc.get(p.target) ?? 0) + 1); });
+  assert.equal(out.get("new"), 5);
+  assert.ok(all.every((p) => p.evaluator !== p.target));
+  const vals = withNew.map((s) => inc.get(s) ?? 0);
+  assert.ok(Math.max(...vals) - Math.min(...vals) <= 1, `받는 수 차이 1 이하: ${vals.join(",")}`);
+  assert.ok([...out.entries()].every(([, v]) => v === 5), "모든 학생이 5명 평가");
+  }
+});
+
+test("배정: 반 전체 모드", () => {
+  const plan = planAssignments(ids(8), 7).add;
+  assert.equal(plan.length, 8 * 7);
+});
+
+test("엑셀 수식 삽입 방지", () => {
+  for (const v of ["=HYPERLINK(\"http://x\")", "+1+1", "-2+3", "@SUM(A1)", "\t=1", "＝1", " =cmd|' /C calc'!A0"]) {
+    assert.equal(String(safeCell(v))[0], "'", v);
+  }
+  assert.equal(safeCell("친구를 도와주었다"), "친구를 도와주었다");
+  assert.equal(safeCell(3), 3);
+});
+
+test("자기평가: 임시 저장은 관대, 제출은 엄격", () => {
+  const draft = checkSelf(DEFAULT_CONFIG, { strengths: [{ trait: "focus", score: 3, scene: "" }], growth: [], texts: {} }, "draft");
+  assert.equal(draft.problems.length, 0);
+  const sub = checkSelf(DEFAULT_CONFIG, { strengths: [{ trait: "focus", score: 3, scene: "" }], growth: [], texts: {} }, "submit");
+  assert.ok(sub.problems.some((p) => p.field === "strengths"));
+  assert.ok(sub.problems.some((p) => p.field === "growth"));
+  const bad = checkSelf(DEFAULT_CONFIG, { strengths: [{ trait: "nope", score: 3, scene: "x" }], growth: [{ trait: "focus", score: 2, scene: "" }], texts: { proud: "a\u0000b" } }, "draft");
+  assert.equal(bad.answers.strengths.length, 0, "없는 항목은 버림");
+  assert.equal(bad.answers.texts.proud, "ab", "제어 문자 제거");
+  const overlap = checkSelf(DEFAULT_CONFIG, { strengths: [{ trait: "focus", score: 3, scene: "" }], growth: [{ trait: "focus", score: 2, scene: "" }], texts: {} }, "draft");
+  assert.ok(overlap.problems.length > 0, "강점·성장 중복 불가");
+});
+
+test("동료평가: 필수 서술 확인", () => {
+  const r = checkPeer(DEFAULT_CONFIG, { strengths: ["teamwork"], texts: { behavior: "짧음" } }, "submit");
+  assert.ok(r.problems.some((p) => p.field === "texts.behavior"));
+  assert.ok(r.problems.some((p) => p.field === "texts.suggestion"));
+});
+
+test("설정 검증", () => {
+  assert.ok(configSchema.safeParse(DEFAULT_CONFIG).success);
+  const bad = structuredClone(DEFAULT_CONFIG);
+  bad.self.strengthMin = 6;
+  assert.equal(configSchema.safeParse(bad).success, false);
+});
+
+const ev: Evidence = {
+  items: [
+    { id: "S1", kind: "self", text: "[자기평가 강점] 협동" },
+    { id: "A1", kind: "peer_agg", text: "동료평가 5건 중 3건이 ‘협동’" },
+    { id: "O1", kind: "obs", text: "[교사 관찰 2026-05-01] 과학 실험 — 모둠 기록을 맡아 정리함" },
+  ],
+  traitSummary: [{ trait: "teamwork", label: "협동", self: "strength", peerCount: 3, peerTotal: 5 }],
+  peerTotal: 5,
+  observationCount: 1,
+};
+
+test("초안: 출처 없는 문장 제거, 관찰 없는 문장은 확인 필요", () => {
+  const d = sanitizeDraft({ sentences: [
+    { text: "모둠 기록을 끝까지 정리함.", kind: "strength", sources: ["O1"] },
+    { text: "친구들이 협동을 강점으로 언급함.", kind: "strength", sources: ["A1", "X9"] },
+    { text: "근거 없는 문장.", sources: [] },
+    { text: "지어낸 출처.", sources: ["Z1"] },
+  ], checks: ["추가 관찰 필요: 발표"] }, ev);
+  assert.equal(d.sentences.length, 2);
+  assert.equal(d.sentences[0].needsCheck, false);
+  assert.equal(d.sentences[1].needsCheck, true);
+  assert.deepEqual(d.sentences[1].sources, ["A1"]);
+});
+
+test("규칙 기반 초안: 관찰만 문장화", () => {
+  const d = ruleDraft(ev);
+  assert.equal(d.sentences.length, 1);
+  assert.deepEqual(d.sentences[0].sources, ["O1"]);
+  assert.ok(d.checks.some((c) => c.includes("협동")));
+  const none = ruleDraft({ ...ev, items: ev.items.filter((i) => i.kind !== "obs"), observationCount: 0 });
+  assert.equal(none.sentences.length, 0);
+  assert.ok(none.checks[0].includes("관찰 기록이 없어"));
+});
+
+test("명단 해석", () => {
+  assert.deepEqual(parseRoster("번호,이름\n1,가상학생\n2\t예시 학생\n\n가상셋"), [
+    { number: 1, name: "가상학생" }, { number: 2, name: "예시학생" }, { number: 3, name: "가상셋" },
+  ]);
+});
+
+test("이름 가리기", () => {
+  assert.equal(maskNames("김가상이 박예시를 도왔다. 가상이는 착하다", ["김가상", "박예시"]), "○○이 ○○를 도왔다. ○○이는 착하다");
+});
+
+test("접속 코드 해시·검증", async () => {
+  const code = newAccessCode();
+  assert.match(code, /^[A-HJKMNP-Z2-9]{8}$/);
+  const h = await hashAccessCode(code);
+  assert.ok(!h.includes(code));
+  assert.equal(await verifyAccessCode(code.toLowerCase(), h), true);
+  assert.equal(await verifyAccessCode(`${code.slice(0, 4)}-${code.slice(4)}`, h), true);
+  assert.equal(await verifyAccessCode("AAAAAAAA", h), false);
+  assert.equal(normalizeCode(" ab-cd "), "ABCD");
+});

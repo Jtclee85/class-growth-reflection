@@ -1,0 +1,52 @@
+# 한 해 돌아보기 (class-growth-reflection)
+
+학생 자기평가·동료평가와 교사 관찰 기록을 모아 학생에게는 성장 코칭을, 교사에게는 행동특성 및 종합의견 작성 근거와 참고 초안을 제공하는 학급 웹앱입니다.
+
+- Next.js 16 (App Router) + TypeScript, PostgreSQL(Neon), Vercel
+- 기존 Apps Script 설문(‘나의 강점과 약점 살펴보기’)의 15개 항목·흐름을 참고했지만 코드는 독립적으로 새로 작성했습니다.
+
+## 경로
+
+| 사용자 | 경로 | 인증 |
+|---|---|---|
+| 학생 | `/student` | 학급 코드 + 이름 + 학생별 8자리 접속 코드 |
+| 교사 | `/teacher` (`/teacher/login`) | Google 로그인 + 승인된 교사 이메일 목록 |
+
+## 데이터 모델 (`migrations/001_initial.sql`)
+
+`teachers`, `approved_teacher_emails` · `classes`, `class_teachers`(학급별 권한) · `students`(이름과 별개의 UUID), `student_credentials`(scrypt 해시) · `evaluation_periods`(설문 설정 JSON, 공개 여부, 최소 응답 수) · `self_evaluations` · `peer_assignments`(자기 자신 금지 CHECK, 중복 금지 UNIQUE) · `peer_responses` · `peer_reviews`(원문과 분리된 학생 공개 문구, 검토자, 검토한 revision) · `observations` · `student_results`(코칭, 생성 방식·시각·입력 범위) · `teacher_reports`(근거 스냅숏, 출처 달린 초안, 교사 수정본) · `sessions` · `login_throttle` · `audit_logs`.
+
+학생 관련 행은 `(student_id, class_id)` 복합 외래 키로 학급에 묶여 다른 학급 학생과 섞일 수 없습니다. 제출은 `revision` 낙관적 잠금으로 중복·동시 요청을 막습니다.
+
+## 환경 변수 (값은 `.env.example` 참고, Git 에 커밋하지 않음)
+
+`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `APP_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TEACHER_ALLOWED_EMAILS`, `ADMIN_EMAILS`, `DEV_LOGIN_ENABLED`(운영에서는 무시), `AI_PROVIDER`(`openai`|`gemini`), `OPENAI_API_KEY`, `OPENAI_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_TIMEOUT_MS`, `CRON_SECRET`
+
+개발(로컬 DB)·미리보기·운영은 서로 다른 Neon 데이터베이스와 `APP_SECRET` 을 씁니다.
+
+## 로컬 개발
+
+```bash
+npm ci
+cp .env.example .env.local   # DATABASE_URL, APP_SECRET, TEACHER_ALLOWED_EMAILS, DEV_LOGIN_ENABLED=true
+npm run migrate
+APP_SECRET=... DATABASE_URL=... npm run seed:demo   # 가상 학급(DEMO26)과 가상 학생 접속 코드 출력
+npm run dev
+```
+
+## 테스트
+
+```bash
+npm test                     # 단위 테스트 (배정 균형, 수식 방지, 검증, 초안 출처 규칙 등)
+npm run build && npx next start -p 3100   # 테스트 DB 로 서버 실행
+E2E_BASE_URL=http://localhost:3100 DATABASE_URL=... npm run test:e2e
+```
+
+통합 테스트는 가상 데이터만 만들며 다음을 확인합니다: 다른 학급·다른 학생 자료 조회 차단, 학생의 교사 API 호출 차단, 교차 출처 요청 차단, 중복·동시 제출, 접속 코드 연속 실패 잠금, 미검토·제외 서술과 평가자 정보 비노출, 최소 응답 수 미달 시 숨김, AI 장애 시 대체 동작, 엑셀 시트·한글·행 수·평가자 기본 제외·수식 방지·감사 기록.
+
+## 운영 원칙
+
+- 학생 이름·응답·접속 코드·API 키·`.env`·DB 백업·내보낸 엑셀은 Git 에 커밋하지 않습니다(`.gitignore`).
+- AI 는 서버에서만 호출하며, 학생 이름을 가리고 평가자 정보를 빼고 보냅니다. 키가 없거나 실패하면 규칙 기반 문장으로 대체됩니다.
+- 학급 보관 기한이 지나면 매일 실행되는 정리 작업(`/api/cron/retention`)이 학급 자료를 삭제합니다.
+- 교사 화면 `개인정보·보관` 탭에 운영 전 확인 목록과 학생·보호자 안내문 편집기가 있습니다.
