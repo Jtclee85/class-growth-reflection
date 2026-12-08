@@ -215,6 +215,19 @@ test("학생 이름으로 입장: 자동 등록, 같은 이름 재입장, 동명
   await db.query(`DELETE FROM classes WHERE id = $1`, [cid]);
 });
 
+test("학생 접속 주소에 학급 코드 포함: 코드 입력 없이 이름만", { skip }, async () => {
+  const link = `/student?c=${ctx.classCode}`;
+  const overview = await A.html(`/teacher/classes/${ctx.classId}`);
+  assert.ok(overview.text.includes(link), "교사 화면 주소에 학급 코드");
+  assert.ok((await A.html(`/teacher/classes/${ctx.classId}/roster`)).text.includes(link));
+  const page = await new Client().html(link);
+  assert.ok(page.text.includes("내 이름을 입력하세요") && page.text.includes(ctx.classCode));
+  assert.ok(!page.text.includes('id="classCode"'), "코드 입력 칸 없음");
+  // 코드 없는 주소·잘못된 코드는 기존처럼 코드 입력 칸
+  assert.ok((await new Client().html("/student")).text.includes('id="classCode"'));
+  assert.ok((await new Client().html("/student?c=<x>")).text.includes('id="classCode"'));
+});
+
 test("학생: 교사 기능 호출 불가, 자기평가 저장·중복 제출 방지", { skip }, async () => {
   const s = new Client();
   assert.equal((await login(s, NAMES[0])).status, 200);

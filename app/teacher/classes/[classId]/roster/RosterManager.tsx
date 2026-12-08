@@ -1,4 +1,5 @@
 "use client";
+import { CopyText } from "@/components/CopyText";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
@@ -51,11 +52,11 @@ export function RosterManager({ classId, classCode, studentUrl, registrationOpen
       <section className="panel">
         <h2>학생은 이름만 입력하면 들어옵니다</h2>
         <dl className="kv">
-          <dt>접속 주소</dt><dd><code>{studentUrl}</code></dd>
+          <dt>접속 주소</dt><dd><CopyText text={studentUrl} /></dd>
           <dt>학급 코드</dt><dd><strong className="code-big">{classCode}</strong></dd>
           <dt>명단 등록</dt><dd>{registrationOpen ? <span className="tag tag-ok">열림 — 처음 들어오는 이름이 자동 등록됨</span> : <span className="tag">마감 — 명단에 있는 이름만 입장</span>}</dd>
         </dl>
-        <p className="muted" style={{ marginTop: 8 }}>학생이 학급 코드와 이름을 입력하면 아래 명단이 채워집니다. 모두 들어오면 등록을 마감하세요. 마감하면 모르는 이름이나 장난 이름이 더 생기지 않습니다.</p>
+        <p className="muted" style={{ marginTop: 8 }}>학생이 접속 주소로 들어와 이름을 입력하면 아래 명단이 채워집니다(주소 없이 들어오면 학급 코드도 입력). 모두 들어오면 등록을 마감하세요. 마감하면 모르는 이름이나 장난 이름이 더 생기지 않습니다.</p>
         <button className={`btn ${registrationOpen ? "btn-primary" : ""}`} type="button" onClick={toggle}>{registrationOpen ? "등록 마감하기" : "등록 다시 열기"}</button>
       </section>
 

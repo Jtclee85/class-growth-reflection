@@ -3,13 +3,13 @@ import { useState } from "react";
 import { api } from "@/components/api";
 import { CreatedView, type Created } from "../login/TeacherStart";
 
-export function PasswordStart({ studentUrl }: { studentUrl: string }) {
+export function PasswordStart({ studentBase }: { studentBase: string }) {
   const [password, setPassword] = useState("");
   const [className, setClassName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [created, setCreated] = useState<Created | null>(null);
-  if (created) return <CreatedView created={created} studentUrl={studentUrl} reentry="code" />;
+  if (created) return <CreatedView created={created} studentBase={studentBase} reentry="code" />;
   return (
     <form
       className="panel"

@@ -16,7 +16,7 @@ export default async function RosterPage({ params }: { params: Promise<{ classId
     <main className="shell-wide">
       <TeacherTop label={t.label} />
       <ClassHeader cls={cls} current="roster" />
-      <RosterManager classId={cls.id} classCode={cls.class_code} studentUrl={await studentUrl()} registrationOpen={cls.registration_open} students={students} />
+      <RosterManager classId={cls.id} classCode={cls.class_code} studentUrl={await studentUrl(cls.class_code)} registrationOpen={cls.registration_open} students={students} />
     </main>
   );
 }

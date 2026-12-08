@@ -3,9 +3,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
 
-export function StudentLogin() {
+export function StudentLogin({ linkCode = "" }: { linkCode?: string }) {
   const router = useRouter();
-  const [classCode, setClassCode] = useState("");
+  const [classCode, setClassCode] = useState(linkCode);
+  const [codeLocked, setCodeLocked] = useState(Boolean(linkCode));
   const [name, setName] = useState("");
   const [number, setNumber] = useState("");
   const [needNumber, setNeedNumber] = useState(false);
@@ -27,15 +28,24 @@ export function StudentLogin() {
 
   return (
     <form onSubmit={submit} noValidate>
-      <h1>학급 코드와 이름을 입력하세요</h1>
-      <p className="muted-2">학급 코드는 선생님이 알려 준 6자리예요. 내 이름을 정확히 쓰세요.</p>
-      <div className="field">
-        <label htmlFor="classCode">학급 코드</label>
-        <input id="classCode" className="code-input" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" maxLength={10} value={classCode} onChange={(e) => setClassCode(e.target.value)} autoFocus />
-      </div>
+      <h1>{codeLocked ? "내 이름을 입력하세요" : "학급 코드와 이름을 입력하세요"}</h1>
+      {codeLocked ? (
+        <p className="muted-2">
+          학급 코드 <strong>{classCode}</strong> 로 들어가요.{" "}
+          <button type="button" className="btn btn-sm" onClick={() => { setCodeLocked(false); setClassCode(""); }}>다른 코드 입력</button>
+        </p>
+      ) : (
+        <>
+          <p className="muted-2">학급 코드는 선생님이 알려 준 6자리예요. 내 이름을 정확히 쓰세요.</p>
+          <div className="field">
+            <label htmlFor="classCode">학급 코드</label>
+            <input id="classCode" className="code-input" type="text" inputMode="text" autoComplete="off" autoCapitalize="characters" maxLength={10} value={classCode} onChange={(e) => setClassCode(e.target.value)} autoFocus />
+          </div>
+        </>
+      )}
       <div className="field">
         <label htmlFor="name">이름</label>
-        <input id="name" type="text" autoComplete="off" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
+        <input id="name" type="text" autoComplete="off" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} autoFocus={codeLocked} />
       </div>
       {needNumber ? (
         <div className="field">

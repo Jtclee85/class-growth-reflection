@@ -2,21 +2,23 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
+import { CopyText } from "@/components/CopyText";
+import { studentLink } from "@/lib/student-link";
 
 export type Created = { classId: string; classCode: string; recoveryCode: string };
 
-export function CreatedView({ created, studentUrl, reentry }: { created: Created; studentUrl: string; reentry: "key" | "code" }) {
+export function CreatedView({ created, studentBase, reentry }: { created: Created; studentBase: string; reentry: "key" | "code" }) {
   const router = useRouter();
   return (
     <div className="stack">
-      <div className="notice notice-ok" role="status">학급이 만들어졌습니다. 아래 두 가지를 학생에게 알려 주세요.</div>
+      <div className="notice notice-ok" role="status">학급이 만들어졌습니다. 아래 접속 주소를 학생에게 보내 주세요.</div>
       <section className="panel">
         <h2>학생에게 알려 줄 것</h2>
         <dl className="kv">
-          <dt>접속 주소</dt><dd><code>{studentUrl}</code></dd>
+          <dt>접속 주소</dt><dd><CopyText text={studentLink(studentBase, created.classCode)} /></dd>
           <dt>학급 코드</dt><dd><strong className="code-big">{created.classCode}</strong></dd>
         </dl>
-        <p className="muted" style={{ marginTop: 8 }}>학생은 학급 코드와 자기 이름만 입력하면 들어오고, 명단에 자동으로 등록됩니다.</p>
+        <p className="muted" style={{ marginTop: 8 }}>이 주소에는 학급 코드가 들어 있어 학생은 자기 이름만 입력하면 들어오고, 명단에 자동으로 등록됩니다. 주소 없이 첫 화면에서 들어오는 학생은 학급 코드도 입력합니다.</p>
       </section>
       <section className="panel">
         <h2>내 교사 코드 (지금 한 번만 표시)</h2>
@@ -30,7 +32,7 @@ export function CreatedView({ created, studentUrl, reentry }: { created: Created
   );
 }
 
-export function TeacherStart({ studentUrl }: { studentUrl: string }) {
+export function TeacherStart({ studentBase }: { studentBase: string }) {
   const router = useRouter();
   const [apiKey, setKey] = useState("");
   const [provider, setProvider] = useState<"" | "openai" | "gemini">("");
@@ -43,7 +45,7 @@ export function TeacherStart({ studentUrl }: { studentUrl: string }) {
   const detected = apiKey.trim().startsWith("AIza") ? "gemini" : apiKey.trim() ? "openai" : "";
   const effective = provider || detected;
 
-  if (created) return <CreatedView created={created} studentUrl={studentUrl} reentry="key" />;
+  if (created) return <CreatedView created={created} studentBase={studentBase} reentry="key" />;
 
   return (
     <div className="stack">
