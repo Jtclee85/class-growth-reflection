@@ -14,6 +14,7 @@ const patch = z.object({
   purposeNotice: z.string().max(3000).optional(),
   archived: z.boolean().optional(),
   regenerateClassCode: z.boolean().optional(),
+  registrationOpen: z.boolean().optional(),
 });
 
 export const PATCH = route(async (req, ctx: Ctx) => {
@@ -26,6 +27,9 @@ export const PATCH = route(async (req, ctx: Ctx) => {
   if (input.archived !== undefined) {
     await q(`UPDATE classes SET archived_at = CASE WHEN $2 THEN now() END WHERE id = $1`, [cls.id, input.archived]);
     if (input.archived) await q(`DELETE FROM sessions WHERE student_id IN (SELECT id FROM students WHERE class_id = $1)`, [cls.id]);
+  }
+  if (input.registrationOpen !== undefined) {
+    await q(`UPDATE classes SET registration_open = $2 WHERE id = $1`, [cls.id, input.registrationOpen]);
   }
   if (input.regenerateClassCode) {
     await q(`UPDATE classes SET class_code = $2 WHERE id = $1`, [cls.id, newClassCode()]);

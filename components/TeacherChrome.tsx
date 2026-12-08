@@ -31,7 +31,7 @@ export function ClassHeader({ cls, current }: { cls: { id: string; name: string;
       </div>
       <Tabs current={current} items={[
         { key: "overview", href: base, label: "평가 기간" },
-        { key: "roster", href: `${base}/roster`, label: "명단·접속 코드" },
+        { key: "roster", href: `${base}/roster`, label: "학생 명단" },
         { key: "privacy", href: `${base}/privacy`, label: "개인정보·보관" },
       ]} />
     </>

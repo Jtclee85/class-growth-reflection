@@ -19,6 +19,7 @@ export type ClassRow = {
   retention_until: string | null;
   purpose_notice: string;
   archived_at: string | null;
+  registration_open: boolean;
   role: "owner" | "editor";
 };
 
@@ -30,7 +31,7 @@ export async function requireClass(t: TeacherSession, classId: unknown, db?: pg.
   const id = assertUuid(classId, "학급");
   const row = await q1<ClassRow>(
     `SELECT c.id, c.school_year, c.name, c.class_code, c.retention_until::text, c.purpose_notice,
-            c.archived_at, ct.role
+            c.archived_at, c.registration_open, ct.role
      FROM classes c JOIN class_teachers ct ON ct.class_id = c.id AND ct.teacher_id = $2
      WHERE c.id = $1`,
     [id, t.id],

@@ -1,10 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
 
-type Student = { id: string; number: number; name: string; status: string; issued_at: string | null; locked: boolean };
-type Issued = { studentId: string; number: number; name: string; code: string };
+type Student = { id: string; number: number; name: string; status: string; self_registered: boolean; last_login_at: string | null };
 
 const STATUS = [
   ["active", "참여"],
@@ -13,114 +12,110 @@ const STATUS = [
   ["transferred_out", "전출 (접속 불가)"],
 ] as const;
 
-export function RosterManager({ classId, className, classCode, students }: { classId: string; className: string; classCode: string; students: Student[] }) {
+export function RosterManager({ classId, classCode, studentUrl, registrationOpen, students }: { classId: string; classCode: string; studentUrl: string; registrationOpen: boolean; students: Student[] }) {
   const router = useRouter();
   const [roster, setRoster] = useState("");
-  const [issued, setIssued] = useState<Issued[]>([]);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
+  const [edit, setEdit] = useState<{ id: string; number: string; name: string } | null>(null);
 
+  const say = (ok: boolean, text: string) => { setMsg(ok ? text : ""); setErr(ok ? "" : text); router.refresh(); };
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    setErr("");
-    const r = await api<{ issued: Issued[] }>("POST", `/api/classes/${classId}/students`, { roster });
-    if (!r.ok) return setErr(r.data.error ?? "실패");
-    setIssued(r.data.issued);
-    setRoster("");
-    router.refresh();
+    const r = await api<{ added: number }>("POST", `/api/classes/${classId}/students`, { roster });
+    if (r.ok) setRoster("");
+    say(r.ok, r.ok ? `${r.data.added}명을 미리 등록했습니다.` : r.data.error ?? "실패");
   }
-  async function reissue(ids: string[] | "all") {
-    const label = ids === "all" ? "모든 학생" : `${students.find((s) => s.id === ids[0])?.name} 학생`;
-    if (!window.confirm(`${label}의 접속 코드를 새로 만듭니다. 이전 코드는 더 이상 쓸 수 없습니다. 계속할까요?`)) return;
-    const r = await api<{ issued: Issued[] }>("POST", `/api/classes/${classId}/codes`, ids === "all" ? { all: true } : { studentIds: ids });
-    if (!r.ok) return setErr(r.data.error ?? "실패");
-    setIssued(r.data.issued);
-    router.refresh();
+  async function toggle() {
+    const r = await api("PATCH", `/api/classes/${classId}`, { registrationOpen: !registrationOpen });
+    say(r.ok, r.ok ? (registrationOpen ? "등록을 마감했습니다. 이제 명단에 있는 이름만 들어올 수 있습니다." : "등록을 다시 열었습니다.") : r.data.error ?? "실패");
   }
   async function setStatus(id: string, status: string) {
     const r = await api<{ synced: unknown[] }>("PATCH", `/api/classes/${classId}/students/${id}`, { status });
-    setMsg(r.ok ? `상태를 바꿨습니다.${r.data.synced?.length ? " 열린 평가 기간의 동료평가 배정을 다시 맞췄습니다." : ""}` : r.data.error ?? "실패");
-    router.refresh();
+    say(r.ok, r.ok ? `상태를 바꿨습니다.${r.data.synced?.length ? " 열린 평가 기간의 동료평가 배정을 다시 맞췄습니다." : ""}` : r.data.error ?? "실패");
+  }
+  async function saveEdit() {
+    if (!edit) return;
+    const r = await api("PATCH", `/api/classes/${classId}/students/${edit.id}`, { name: edit.name.trim(), number: Number(edit.number) });
+    if (r.ok) setEdit(null);
+    say(r.ok, r.ok ? "고쳤습니다." : r.data.error ?? "실패");
+  }
+  async function remove(s: Student) {
+    if (!window.confirm(`${s.number}번 ${s.name} 줄을 명단에서 지울까요? (잘못 등록된 경우)`)) return;
+    const r = await api("DELETE", `/api/classes/${classId}/students/${s.id}`);
+    say(r.ok, r.ok ? "지웠습니다." : r.data.error ?? "실패");
   }
 
   return (
     <div className="stack">
-      {issued.length ? (
-        <section className="panel">
-          <div className="row-between no-print">
-            <div>
-              <h2 style={{ margin: 0 }}>새로 발급한 접속 코드 {issued.length}명</h2>
-              <p className="muted" style={{ margin: 0 }}>코드는 암호화해 저장하므로 이 화면을 닫으면 다시 볼 수 없습니다. 지금 인쇄하세요.</p>
-            </div>
-            <div className="row">
-              <button className="btn btn-primary" type="button" onClick={() => window.print()}>접속 안내 인쇄</button>
-              <button className="btn" type="button" onClick={() => setIssued([])}>닫기</button>
-            </div>
-          </div>
-          <div className="code-cards" style={{ marginTop: 12 }}>
-            {issued.map((s) => (
-              <div key={s.studentId} className="code-card">
-                <div className="muted" style={{ fontSize: "0.8rem" }}>{className} · 한 해 돌아보기</div>
-                <div><strong>{s.number}번 {s.name}</strong></div>
-                <div style={{ fontSize: "0.85rem" }}>접속 주소: {origin}/student</div>
-                <div style={{ fontSize: "0.85rem" }}>학급 코드: <strong>{classCode}</strong></div>
-                <div className="code">{s.code.slice(0, 4)}-{s.code.slice(4)}</div>
-                <div className="muted" style={{ fontSize: "0.75rem" }}>개인 접속 코드는 다른 사람에게 보여 주지 마세요.</div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <section className="panel">
+        <h2>학생은 이름만 입력하면 들어옵니다</h2>
+        <dl className="kv">
+          <dt>접속 주소</dt><dd><code>{studentUrl}</code></dd>
+          <dt>학급 코드</dt><dd><strong className="code-big">{classCode}</strong></dd>
+          <dt>명단 등록</dt><dd>{registrationOpen ? <span className="tag tag-ok">열림 — 처음 들어오는 이름이 자동 등록됨</span> : <span className="tag">마감 — 명단에 있는 이름만 입장</span>}</dd>
+        </dl>
+        <p className="muted" style={{ marginTop: 8 }}>학생이 학급 코드와 이름을 입력하면 아래 명단이 채워집니다. 모두 들어오면 등록을 마감하세요. 마감하면 모르는 이름이나 장난 이름이 더 생기지 않습니다.</p>
+        <button className={`btn ${registrationOpen ? "btn-primary" : ""}`} type="button" onClick={toggle}>{registrationOpen ? "등록 마감하기" : "등록 다시 열기"}</button>
+      </section>
 
-      <section className="no-print">
-        <div className="row-between" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>학생 명단 {students.length}명</h2>
-          {students.length ? <button className="btn btn-sm" type="button" onClick={() => reissue("all")}>전체 접속 코드 재발급</button> : null}
-        </div>
-        {msg ? <p className="muted" role="status">{msg}</p> : null}
+      {msg ? <div className="notice notice-ok" role="status">{msg}</div> : null}
+      {err ? <div className="notice notice-danger" role="alert">{err}</div> : null}
+
+      <section>
+        <h2>학생 명단 {students.length}명</h2>
         {students.length ? (
           <div className="table-wrap">
-            <table>
-              <thead><tr><th className="num">번호</th><th>이름</th><th>참여 상태</th><th>접속 코드</th><th></th></tr></thead>
+            <table style={{ minWidth: 560 }}>
+              <thead><tr><th className="num">번호</th><th>이름</th><th>참여 상태</th><th>최근 입장</th><th></th></tr></thead>
               <tbody>
-                {students.map((s) => (
+                {students.map((s) => edit?.id === s.id ? (
+                  <tr key={s.id}>
+                    <td className="num"><input aria-label="번호" type="number" min={1} max={99} value={edit.number} onChange={(e) => setEdit({ ...edit, number: e.target.value })} style={{ width: 64 }} /></td>
+                    <td><input aria-label="이름" type="text" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} maxLength={30} /></td>
+                    <td colSpan={2} />
+                    <td className="row"><button className="btn btn-sm btn-primary" type="button" onClick={saveEdit}>저장</button><button className="btn btn-sm" type="button" onClick={() => setEdit(null)}>취소</button></td>
+                  </tr>
+                ) : (
                   <tr key={s.id}>
                     <td className="num">{s.number}</td>
-                    <td>{s.name}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{s.name} {s.self_registered ? <span className="tag" title="학생이 직접 등록">자동</span> : null}</td>
                     <td>
                       <label className="sr-only" htmlFor={`st-${s.id}`}>{s.name} 참여 상태</label>
                       <select id={`st-${s.id}`} value={s.status} onChange={(e) => setStatus(s.id, e.target.value)} style={{ minHeight: 34, padding: "2px 8px" }}>
                         {STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                       </select>
                     </td>
-                    <td>{s.locked ? <span className="tag tag-danger">잠김(여러 번 틀림)</span> : s.issued_at ? <span className="tag tag-ok">발급됨</span> : <span className="tag tag-warn">없음</span>}</td>
-                    <td><button className="btn btn-sm" type="button" onClick={() => reissue([s.id])}>재발급</button></td>
+                    <td className="muted" style={{ whiteSpace: "nowrap" }}>{s.last_login_at ? new Date(s.last_login_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "아직 안 들어옴"}</td>
+                    <td className="row" style={{ flexWrap: "nowrap" }}>
+                      <button className="btn btn-sm" type="button" onClick={() => setEdit({ id: s.id, number: String(s.number), name: s.name })}>고치기</button>
+                      <button className="btn btn-sm btn-danger" type="button" onClick={() => remove(s)}>지우기</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : <div className="empty">등록된 학생이 없습니다.</div>}
+        ) : <div className="empty">아직 들어온 학생이 없습니다. 학생에게 접속 주소와 학급 코드를 알려 주세요.</div>}
       </section>
 
-      <form className="panel no-print" onSubmit={add}>
-        <h2>학생 추가</h2>
-        <p className="muted">한 줄에 한 명씩 “번호,이름” 또는 “이름”을 입력하거나 CSV 파일(번호,이름)을 불러오세요. 추가하면 학생별 접속 코드가 바로 발급됩니다. 전입생도 여기에서 추가합니다.</p>
-        <div className="field">
-          <label htmlFor="roster">명단</label>
-          <textarea id="roster" rows={6} placeholder={"1,가상학생\n2,예시학생"} value={roster} onChange={(e) => setRoster(e.target.value)} />
-        </div>
-        <div className="row">
-          <label className="btn btn-sm" style={{ margin: 0 }}>
-            CSV 파일 불러오기
-            <input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setRoster(await f.text()); }} />
-          </label>
-          <button className="btn btn-primary" type="submit" disabled={!roster.trim()}>추가하고 코드 발급</button>
-        </div>
-        {err ? <div className="notice notice-danger" role="alert" style={{ marginTop: 12 }}>{err}</div> : null}
-      </form>
+      <details className="panel">
+        <summary>(선택) 명단 미리 넣기</summary>
+        <form onSubmit={add} style={{ marginTop: 12 }}>
+          <p className="muted">번호를 정해 두고 싶거나 동명이인이 있으면 미리 넣어 두세요. 학생이 같은 이름으로 들어오면 그 줄로 연결됩니다. 한 줄에 한 명씩 “번호,이름” 또는 “이름”.</p>
+          <div className="field">
+            <label htmlFor="roster">명단</label>
+            <textarea id="roster" rows={5} placeholder={"1,가상학생\n2,예시학생"} value={roster} onChange={(e) => setRoster(e.target.value)} />
+          </div>
+          <div className="row">
+            <label className="btn btn-sm" style={{ margin: 0 }}>
+              CSV 파일 불러오기
+              <input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setRoster(await f.text()); }} />
+            </label>
+            <button className="btn btn-primary" type="submit" disabled={!roster.trim()}>명단에 넣기</button>
+          </div>
+        </form>
+      </details>
     </div>
   );
 }

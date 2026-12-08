@@ -16,7 +16,7 @@ export function CreatedView({ created, studentUrl, reentry }: { created: Created
           <dt>접속 주소</dt><dd><code>{studentUrl}</code></dd>
           <dt>학급 코드</dt><dd><strong className="code-big">{created.classCode}</strong></dd>
         </dl>
-        <p className="muted" style={{ marginTop: 8 }}>학생 개인 접속 코드는 다음 화면에서 명단을 넣으면 발급됩니다.</p>
+        <p className="muted" style={{ marginTop: 8 }}>학생은 학급 코드와 자기 이름만 입력하면 들어오고, 명단에 자동으로 등록됩니다.</p>
       </section>
       <section className="panel">
         <h2>내 교사 코드 (지금 한 번만 표시)</h2>
@@ -25,7 +25,7 @@ export function CreatedView({ created, studentUrl, reentry }: { created: Created
           ? "평소에는 같은 API 키를 다시 넣으면 들어옵니다. 키를 바꾸거나 잃어버렸을 때 이 코드로 들어올 수 있으니 따로 적어 두세요."
           : "다음부터는 첫 화면의 ‘교사로 시작하기’ → ‘교사 코드로 다시 들어가기’에 이 코드를 넣어 내 학급으로 들어옵니다. 비밀번호로 다시 시작하면 새 계정이 만들어지니 꼭 적어 두세요."}</p>
       </section>
-      <button className="btn btn-primary btn-block" type="button" onClick={() => router.replace(`/teacher/classes/${created.classId}/roster`)}>명단 넣고 학생 접속 코드 발급하기</button>
+      <button className="btn btn-primary btn-block" type="button" onClick={() => router.replace(`/teacher/classes/${created.classId}/roster`)}>학생 명단 화면으로 가기</button>
     </div>
   );
 }

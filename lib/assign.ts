@@ -152,3 +152,18 @@ export async function syncAssignments(c: pg.PoolClient, periodId: string, classI
   }
   return { added: plan.add.length, moved: plan.remove.length, deactivated: deactivate.length, participants: students.length };
 }
+
+/** 학생 구성이 바뀌었을 때, 배정이 이미 있는 열린 평가 기간의 동료평가 배정을 다시 맞춘다. */
+export async function resyncOpenPeriods(c: pg.PoolClient, classId: string) {
+  const periods = await q<{ id: string; peers_per_student: number; peer_mode: "assigned" | "whole_class" }>(
+    `SELECT id, peers_per_student, peer_mode FROM evaluation_periods WHERE class_id = $1 AND status <> 'closed'`,
+    [classId],
+    c,
+  );
+  const synced = [];
+  for (const p of periods) {
+    const has = await q(`SELECT 1 FROM peer_assignments WHERE period_id = $1 LIMIT 1`, [p.id], c);
+    if (has.length) synced.push(await syncAssignments(c, p.id, classId, p.peers_per_student, p.peer_mode));
+  }
+  return synced;
+}

@@ -76,6 +76,7 @@ small, .muted { color: var(--ink-3); }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn-primary:hover { background: #1b473b; }
 .btn-danger { color: var(--danger); border-color: #d9a39d; }
+.btn-ghost { background: transparent; border-color: transparent; }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--accent); padding: 0 var(--s2); }
 .btn-sm { min-height: 34px; padding: 0 var(--s3); font-size: 0.9rem; }
 .btn-block { width: 100%; }

@@ -47,8 +47,8 @@ class Client {
 const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const tag = `T${Date.now().toString(36).toUpperCase()}`;
 const NAMES = ["가상일", "가상이", "가상삼", "가상사", "가상오", "가상육"].map((n) => `${n}${tag.slice(-3)}`);
-const ctx: { classId: string; classCode: string; periodId: string; codes: Map<string, string>; ids: Map<string, string> } = {
-  classId: "", classCode: "", periodId: "", codes: new Map(), ids: new Map(),
+const ctx: { classId: string; classCode: string; periodId: string; ids: Map<string, string> } = {
+  classId: "", classCode: "", periodId: "", ids: new Map(),
 };
 const A = new Client();
 const B = new Client();
@@ -67,8 +67,8 @@ function student(name: string) {
   return new Client();
 }
 
-async function login(c: Client, name: string, code: string) {
-  return c.json("POST", "/api/student/login", { classCode: ctx.classCode, name, code });
+async function login(c: Client, name: string, number?: number, classCode = ctx.classCode) {
+  return c.json("POST", "/api/student/login", { classCode, name, number });
 }
 
 before(async () => {
@@ -87,11 +87,8 @@ test("교사 A: 학급·명단·기간·배정 준비", { skip }, async () => {
   ctx.classCode = (await db.query(`SELECT class_code FROM classes WHERE id = $1`, [ctx.classId])).rows[0].class_code;
   const r = await A.json("POST", `/api/classes/${ctx.classId}/students`, { roster: NAMES.map((n, i) => `${i + 1},${n}`).join("\n") });
   assert.equal(r.status, 201);
-  assert.equal(r.data.issued.length, 6);
-  for (const s of r.data.issued) { ctx.codes.set(s.name, s.code); ctx.ids.set(s.name, s.studentId); }
-  // DB 에는 코드 원문이 없어야 함
-  const stored = (await db.query(`SELECT code_hash FROM student_credentials WHERE student_id = $1`, [ctx.ids.get(NAMES[0])])).rows[0].code_hash;
-  assert.ok(!stored.includes(ctx.codes.get(NAMES[0])!));
+  assert.equal(r.data.added, 6);
+  for (const row of (await db.query(`SELECT id, name FROM students WHERE class_id = $1`, [ctx.classId])).rows) ctx.ids.set(row.name, row.id);
   const p = await A.json("POST", `/api/classes/${ctx.classId}/periods`, { title: "가상 기간", startsOn: "2026-01-01", endsOn: "2026-12-31" });
   assert.equal(p.status, 201);
   ctx.periodId = p.data.id;
@@ -112,7 +109,8 @@ test("다른 학급 자료 조회 차단 (교사 B)", { skip }, async () => {
   assert.equal((await B.json("GET", `/api/classes/${ctx.classId}/students`)).status, 404);
   assert.equal((await B.json("PATCH", `/api/periods/${ctx.periodId}`, { resultsReleased: true })).status, 404);
   assert.equal((await B.req("GET", `/api/periods/${ctx.periodId}/export`)).status, 404);
-  assert.equal((await B.json("POST", `/api/classes/${ctx.classId}/codes`, { all: true })).status, 404);
+  assert.equal((await B.json("DELETE", `/api/classes/${ctx.classId}/students/${ctx.ids.get(NAMES[0])}`)).status, 404);
+  assert.equal((await B.json("PATCH", `/api/classes/${ctx.classId}`, { registrationOpen: false })).status, 404);
   assert.equal((await B.html(`/teacher/classes/${ctx.classId}`)).status, 404);
   assert.equal((await B.html(`/teacher/classes/${ctx.classId}/periods/${ctx.periodId}/export`)).status, 404);
 });
@@ -177,22 +175,45 @@ test("개발자 비밀번호로 시작: 교사마다 별도 계정, 교사 코�
   await db.query(`DELETE FROM classes WHERE id = ANY($1)`, [[r1.data.classId, r2.data.classId]]);
 });
 
-test("접속 코드 추측 방지: 이름만으로 로그인 불가, 연속 실패 잠금", { skip }, async () => {
-  const s = new Client();
-  assert.equal((await login(s, NAMES[5], "")).status, 401, "코드 없이 불가");
-  assert.equal((await login(s, "없는학생", "ABCDEFGH")).status, 401);
-  for (let i = 0; i < 5; i++) assert.equal((await login(s, NAMES[5], "ZZZZZZZZ")).status, 401);
-  const locked = await login(s, NAMES[5], ctx.codes.get(NAMES[5])!);
-  assert.equal(locked.status, 423, "맞는 코드라도 잠김 동안 거부");
-  // 교사가 코드를 재발급하면 잠금 해제
-  const re = await A.json("POST", `/api/classes/${ctx.classId}/codes`, { studentIds: [ctx.ids.get(NAMES[5])] });
-  ctx.codes.set(NAMES[5], re.data.issued[0].code);
-  assert.equal((await login(new Client(), NAMES[5], ctx.codes.get(NAMES[5])!)).status, 200);
+test("학생 이름으로 입장: 자동 등록, 같은 이름 재입장, 동명이인 번호, 장난 이름 거부, 등록 마감, 제외 학생 차단", { skip }, async () => {
+  const c = await A.json("POST", "/api/classes", { schoolYear: 2026, name: `등록시험${tag}` });
+  const code = c.data.classCode as string;
+  const cid = c.data.id as string;
+  assert.equal((await login(new Client(), "가상하나", undefined, "ZZZZZZ")).status, 401, "없는 학급 코드");
+  const s1 = new Client();
+  assert.equal((await login(s1, "가상 하나", undefined, code.toLowerCase())).status, 200, "처음 들어오면 자동 등록");
+  assert.equal((await s1.html("/student/home")).status, 200);
+  assert.equal((await login(new Client(), "가상하나", undefined, code)).status, 200, "같은 이름(띄어쓰기 무관)은 같은 학생");
+  let list = (await A.json("GET", `/api/classes/${cid}/students`)).data.students;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, "가상 하나");
+  for (const bad of ["abc123", "=cmd", "가", "<b>가상</b>"]) assert.equal((await login(new Client(), bad, undefined, code)).status, 400, bad);
+  // 동명이인: 교사가 미리 넣어 둔 경우 번호로 구분
+  await A.json("POST", `/api/classes/${cid}/students`, { roster: "10,가상동명\n11,가상동명" });
+  const amb = await login(new Client(), "가상동명", undefined, code);
+  assert.equal(amb.status, 409);
+  assert.equal(amb.data.code, "need_number");
+  assert.equal((await login(new Client(), "가상동명", 11, code)).status, 200);
+  // 등록 마감 후에는 새 이름 불가, 기존 이름은 가능
+  assert.equal((await A.json("PATCH", `/api/classes/${cid}`, { registrationOpen: false })).status, 200);
+  assert.equal((await login(new Client(), "가상새친구", undefined, code)).status, 403);
+  assert.equal((await login(new Client(), "가상하나", undefined, code)).status, 200);
+  // 참여 제외된 학생은 입장 불가, 같은 이름으로 새로 등록되지도 않음
+  await A.json("PATCH", `/api/classes/${cid}`, { registrationOpen: true });
+  list = (await A.json("GET", `/api/classes/${cid}/students`)).data.students;
+  const one = list.find((x: { name: string }) => x.name === "가상 하나");
+  await A.json("PATCH", `/api/classes/${cid}/students/${one.id}`, { status: "excluded" });
+  assert.equal((await login(new Client(), "가상하나", undefined, code)).status, 403);
+  assert.equal((await s1.html("/student/home")).status, 307, "제외되면 기존 세션도 끊김");
+  // 잘못 등록된 학생 지우기
+  assert.equal((await A.json("DELETE", `/api/classes/${cid}/students/${one.id}`)).status, 200);
+  assert.equal((await A.json("GET", `/api/classes/${cid}/students`)).data.students.length, 2);
+  await db.query(`DELETE FROM classes WHERE id = $1`, [cid]);
 });
 
 test("학생: 교사 기능 호출 불가, 자기평가 저장·중복 제출 방지", { skip }, async () => {
   const s = new Client();
-  assert.equal((await login(s, NAMES[0], ctx.codes.get(NAMES[0])!.toLowerCase())).status, 200, "대소문자 무관");
+  assert.equal((await login(s, NAMES[0])).status, 200);
   assert.equal((await s.json("GET", `/api/classes/${ctx.classId}/students`)).status, 401);
   assert.equal((await s.req("GET", `/api/periods/${ctx.periodId}/export`)).status, 401);
   assert.equal((await s.json("PATCH", `/api/periods/${ctx.periodId}`, { resultsReleased: true })).status, 401);
@@ -219,7 +240,7 @@ test("학생: 교사 기능 호출 불가, 자기평가 저장·중복 제출 �
 test("학생: 다른 학생의 배정 접근 불가, 동료평가 제출", { skip }, async () => {
   const all = (await db.query(`SELECT a.id, e.name AS ev, t.name AS tg FROM peer_assignments a JOIN students e ON e.id = a.evaluator_id JOIN students t ON t.id = a.target_id WHERE a.period_id = $1 AND a.active`, [ctx.periodId])).rows;
   const s0 = new Client();
-  await login(s0, NAMES[0], ctx.codes.get(NAMES[0])!);
+  await login(s0, NAMES[0]);
   const others = all.find((a) => a.ev !== NAMES[0])!;
   assert.equal((await s0.json("GET", `/api/student/peers/${others.id}`)).status, 404);
   assert.equal((await s0.json("PUT", `/api/student/peers/${others.id}`, { action: "save", revision: 0, answers: { strengths: [], texts: {} } })).status, 404);
@@ -231,7 +252,7 @@ test("학생: 다른 학생의 배정 접근 불가, 동료평가 제출", { ski
   assert.ok(!home.text.includes(others.id) || mine.some((m) => m.id === others.id));
 
   const sessions = new Map<string, Client>();
-  for (const n of NAMES) { const c = new Client(); await login(c, n, ctx.codes.get(n)!); sessions.set(n, c); }
+  for (const n of NAMES) { const c = new Client(); await login(c, n); sessions.set(n, c); }
   for (const a of all) {
     const target = a.tg as string;
     const behavior = target === NAMES[1]
@@ -247,7 +268,7 @@ test("학생: 다른 학생의 배정 접근 불가, 동료평가 제출", { ski
 
 test("결과 공개 전 비공개, 미검토·제외 서술과 평가자 정보 비노출", { skip }, async () => {
   const s2 = new Client();
-  await login(s2, NAMES[2], ctx.codes.get(NAMES[2])!);
+  await login(s2, NAMES[2]);
   let page = await s2.html("/student/result");
   assert.ok(page.text.includes("아직 결과가 공개되지 않았어요"));
 
@@ -283,7 +304,7 @@ test("결과 공개 전 비공개, 미검토·제외 서술과 평가자 정보 
 
   // NAMES[1]: 미검토 → 최소 응답 수 미달로 동료 결과 숨김, 미검토 원문 비노출
   const s1 = new Client();
-  await login(s1, NAMES[1], ctx.codes.get(NAMES[1])!);
+  await login(s1, NAMES[1]);
   const p1 = await s1.html("/student/result");
   assert.ok(!p1.text.includes(MARK.unreviewed), "미검토 서술 비노출");
   assert.ok(p1.text.includes("충분하지 않아"));
@@ -309,7 +330,7 @@ test("AI 장애 시에도 설문 저장·코칭·초안은 대체 동작", { ski
   assert.ok(c.data.error, "AI 실패 사유 기록");
   // 학생 저장은 계속 가능
   const s4 = new Client();
-  await login(s4, NAMES[4], ctx.codes.get(NAMES[4])!);
+  await login(s4, NAMES[4]);
   assert.equal((await s4.json("PUT", "/api/student/self", { action: "save", revision: 0, answers: fullSelf() })).status, 200);
   const obs = await A.json("POST", `/api/classes/${ctx.classId}/students/${sid}/observations`, { observedOn: "2026-05-02", context: "과학 모둠 실험", behavior: "기록을 맡아 결과표를 끝까지 정리함", changeNote: "1학기보다 발표 횟수가 늘어남" });
   assert.equal(obs.status, 201);
@@ -323,7 +344,7 @@ test("AI 장애 시에도 설문 저장·코칭·초안은 대체 동작", { ski
   assert.equal(rep.input_scope.evaluator_info_sent, false);
   assert.ok(rep.generated_at);
   assert.equal((await A.json("PUT", `/api/periods/${ctx.periodId}/students/${sid}/report`, { finalText: "과학 모둠 실험에서 기록을 맡아 결과표를 끝까지 정리함.", confirmed: true })).status, 200);
-  const page = await (async () => { const s = new Client(); await login(s, NAMES[2], ctx.codes.get(NAMES[2])!); return s.html("/student/result"); })();
+  const page = await (async () => { const s = new Client(); await login(s, NAMES[2]); return s.html("/student/result"); })();
   assert.ok(page.text.includes("작은 실천 계획"));
 });
 
@@ -387,4 +408,16 @@ test("학생 상태 변경 시 배정 자동 조정 (결석)", { skip }, async (
   const act = (await db.query(`SELECT count(*)::int AS n FROM peer_assignments a WHERE a.period_id = $1 AND a.active AND (a.evaluator_id = $2 OR a.target_id = $2)
      AND NOT EXISTS (SELECT 1 FROM peer_responses r WHERE r.assignment_id = a.id AND r.status = 'submitted')`, [ctx.periodId, sid])).rows[0].n;
   assert.equal(act, 0, "미제출 배정 비활성화");
+  // 응답이 있는 학생은 지울 수 없음
+  assert.equal((await A.json("DELETE", `/api/classes/${ctx.classId}/students/${ctx.ids.get(NAMES[0])}`)).status, 409);
+});
+
+test("평가 기간 중 새로 들어온 학생은 동료평가 배정에 자동 포함", { skip }, async () => {
+  const s = new Client();
+  assert.equal((await login(s, `가상전입${tag.slice(-3).replace(/[0-9]/g, "가")}`)).status, 200);
+  const home = await s.json("GET", "/api/student/self");
+  assert.equal(home.status, 200);
+  const sid = (await db.query(`SELECT id FROM students WHERE class_id = $1 AND self_registered`, [ctx.classId])).rows[0].id;
+  const n = (await db.query(`SELECT count(*)::int AS n FROM peer_assignments WHERE period_id = $1 AND active AND evaluator_id = $2`, [ctx.periodId, sid])).rows[0].n;
+  assert.ok(n >= 1, `새 학생도 평가할 친구를 배정받음 (${n})`);
 });

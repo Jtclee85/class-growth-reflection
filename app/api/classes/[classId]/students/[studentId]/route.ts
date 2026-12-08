@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { q, tx } from "@/lib/db";
-import { body, ok, route } from "@/lib/http";
+import { HttpError, body, ok, route } from "@/lib/http";
 import { requireTeacher } from "@/lib/session";
 import { requireClass, requireStudentInClass } from "@/lib/authz";
-import { syncAssignments } from "@/lib/assign";
+import { resyncOpenPeriods } from "@/lib/assign";
 import { audit } from "@/lib/audit";
 
 type Ctx = { params: Promise<{ classId: string; studentId: string }> };
@@ -28,18 +28,33 @@ export const PATCH = route(async (req, ctx: Ctx) => {
     if (input.status && input.status !== st.status) {
       await q(`UPDATE students SET status = $2 WHERE id = $1`, [st.id, input.status], c);
       if (input.status === "excluded" || input.status === "transferred_out") await q(`DELETE FROM sessions WHERE student_id = $1`, [st.id], c);
-      const periods = await q<{ id: string; peers_per_student: number; peer_mode: "assigned" | "whole_class" }>(
-        `SELECT id, peers_per_student, peer_mode FROM evaluation_periods WHERE class_id = $1 AND status <> 'closed'`,
-        [cls.id],
-        c,
-      );
-      for (const p of periods) {
-        const has = await q(`SELECT 1 FROM peer_assignments WHERE period_id = $1 LIMIT 1`, [p.id], c);
-        if (has.length) synced.push(await syncAssignments(c, p.id, cls.id, p.peers_per_student, p.peer_mode));
-      }
+      synced.push(...(await resyncOpenPeriods(c, cls.id)));
     }
     await audit(t, "student.update", cls.id, { student_id: st.id, fields: Object.keys(input), status: input.status }, c);
     return synced;
   });
   return ok({ synced: result });
+});
+
+/** 잘못 등록된 학생 삭제(오타·장난 등록). 응답이 있는 학생은 지우지 않고 ‘참여 제외’를 쓰게 한다. */
+export const DELETE = route(async (_req, ctx: Ctx) => {
+  const t = await requireTeacher();
+  const { classId, studentId } = await ctx.params;
+  const cls = await requireClass(t, classId);
+  const st = await requireStudentInClass(cls.id, studentId);
+  await tx(async (c) => {
+    const used = await q(
+      `SELECT 1 FROM self_evaluations WHERE student_id = $1
+       UNION ALL SELECT 1 FROM peer_responses r JOIN peer_assignments a ON a.id = r.assignment_id WHERE a.evaluator_id = $1 OR a.target_id = $1
+       UNION ALL SELECT 1 FROM observations WHERE student_id = $1 LIMIT 1`,
+      [st.id],
+      c,
+    );
+    if (used.length) throw new HttpError(409, "이미 응답이나 기록이 있는 학생은 지울 수 없습니다. ‘참여 제외’로 바꾸세요.");
+    await q(`DELETE FROM sessions WHERE student_id = $1`, [st.id], c);
+    await q(`DELETE FROM students WHERE id = $1`, [st.id], c);
+    await resyncOpenPeriods(c, cls.id);
+    await audit(t, "student.delete", cls.id, { student_id: st.id }, c);
+  });
+  return ok({ deleted: true });
 });

@@ -6,7 +6,7 @@ import { checkPeer, checkSelf, DEFAULT_CONFIG, configSchema } from "../lib/surve
 import { sanitizeDraft, ruleDraft, type Evidence } from "../lib/results.ts";
 import { parseRoster } from "../lib/roster.ts";
 import { maskNames } from "../lib/ai.ts";
-import { hashAccessCode, newAccessCode, verifyAccessCode, normalizeCode } from "../lib/security.ts";
+import { normalizeCode, normalizeName } from "../lib/security.ts";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `s${i}`);
 
@@ -128,13 +128,7 @@ test("이름 가리기", () => {
   assert.equal(maskNames("김가상이 박예시를 도왔다. 가상이는 착하다", ["김가상", "박예시"]), "○○이 ○○를 도왔다. ○○이는 착하다");
 });
 
-test("접속 코드 해시·검증", async () => {
-  const code = newAccessCode();
-  assert.match(code, /^[A-HJKMNP-Z2-9]{8}$/);
-  const h = await hashAccessCode(code);
-  assert.ok(!h.includes(code));
-  assert.equal(await verifyAccessCode(code.toLowerCase(), h), true);
-  assert.equal(await verifyAccessCode(`${code.slice(0, 4)}-${code.slice(4)}`, h), true);
-  assert.equal(await verifyAccessCode("AAAAAAAA", h), false);
+test("학급 코드·이름 정규화", () => {
   assert.equal(normalizeCode(" ab-cd "), "ABCD");
+  assert.equal(normalizeName(" 김 가상 "), "김가상");
 });

@@ -27,10 +27,10 @@ export default async function ClassPage({ params }: { params: Promise<{ classId:
         <dl className="kv">
           <dt>접속 주소</dt><dd><code>{studentUrl}</code></dd>
           <dt>학급 코드</dt><dd><strong className="code-big">{cls.class_code}</strong></dd>
-          <dt>개인 접속 코드</dt><dd>학생마다 다릅니다. <Link href={`/teacher/classes/${cls.id}/roster`}>명단·접속 코드</Link>에서 발급해 카드로 인쇄하세요.</dd>
+          <dt>학생 입장</dt><dd>학급 코드와 자기 이름만 입력하면 들어오고, 명단에 자동 등록됩니다. 모두 들어오면 <Link href={`/teacher/classes/${cls.id}/roster`}>학생 명단</Link>에서 등록을 마감하세요.</dd>
         </dl>
       </section>
-      {studentCount === 0 ? <div className="notice notice-warn" style={{ marginBottom: 16 }}>아직 학생 명단이 없습니다. <Link href={`/teacher/classes/${cls.id}/roster`}>명단·접속 코드</Link>에서 먼저 등록하세요.</div> : null}
+      {studentCount === 0 ? <div className="notice notice-warn" style={{ marginBottom: 16 }}>아직 들어온 학생이 없습니다. 위의 접속 주소와 학급 코드를 학생에게 알려 주세요.</div> : null}
       {periods.length ? (
         <div className="table-wrap" style={{ marginBottom: 24 }}>
           <table>

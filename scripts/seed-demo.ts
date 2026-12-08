@@ -2,7 +2,7 @@
 // 사용: DATABASE_URL=... APP_SECRET=... npm run seed:demo
 // 가상 교사는 실제로 동작하지 않는 가짜 키(SEED_TEACHER_KEY)로 들어온다. 로컬에서는 TEST_SKIP_AI_KEY_CHECK=true 가 필요 없다(이미 등록된 키).
 import pg from "pg";
-import { hashAccessCode, hmac, newAccessCode } from "../lib/security.ts";
+import { hmac } from "../lib/security.ts";
 import { encryptSecret } from "../lib/crypto.ts";
 import { DEFAULT_CONFIG } from "../lib/survey.ts";
 import { planAssignments } from "../lib/assign.ts";
@@ -12,7 +12,7 @@ if (process.env.VERCEL_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "
   process.exit(1);
 }
 if (!process.env.APP_SECRET || process.env.APP_SECRET.length < 32) {
-  console.error("서버와 같은 APP_SECRET(32자 이상)을 지정해야 접속 코드가 맞습니다.");
+  console.error("서버와 같은 APP_SECRET(32자 이상)을 지정해야 가상 교사 키가 맞습니다.");
   process.exit(1);
 }
 const fakeKey = process.env.SEED_TEACHER_KEY ?? "sk-demo-fake-key-for-local-only-0000";
@@ -37,9 +37,7 @@ const out: string[] = [];
 const studentIds: string[] = [];
 for (let i = 0; i < NAMES.length; i++) {
   const s = (await db.query(`INSERT INTO students (class_id, number, name) VALUES ($1, $2, $3) RETURNING id`, [c.id, i + 1, NAMES[i]])).rows[0];
-  const access = newAccessCode();
-  await db.query(`INSERT INTO student_credentials (student_id, code_hash) VALUES ($1, $2)`, [s.id, await hashAccessCode(access)]);
-  out.push(`${i + 1}\t${NAMES[i]}\t${access}`);
+  out.push(`${i + 1}\t${NAMES[i]}`);
   studentIds.push(s.id);
 }
 const p = (await db.query(`INSERT INTO evaluation_periods (class_id, title, starts_on, ends_on, status, config) VALUES ($1, '가상 한 해 돌아보기', $2, $3, 'open', $4) RETURNING id`, [c.id, today, `${year}-12-31`, JSON.stringify(DEFAULT_CONFIG)])).rows[0];
@@ -49,5 +47,5 @@ for (const a of planAssignments(studentIds, 5).add) {
 await db.query("COMMIT");
 await db.end();
 console.log(`가상 학급 생성: 학급 코드 ${code}, 가상 교사 입장 키(가짜) ${fakeKey}`);
-console.log("번호\t이름\t접속 코드 (가상)");
+console.log("번호\t이름 (가상) — 학생은 학급 코드와 이 이름으로 들어옵니다");
 console.log(out.join("\n"));
