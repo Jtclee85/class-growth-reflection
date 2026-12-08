@@ -8,7 +8,9 @@ export type AiProvider = "openai" | "gemini";
 export type AiConfig = { provider: AiProvider; model: string; apiKey: string };
 export type AiMeta = { provider: string; model: string };
 
-export const DEFAULT_MODELS: Record<AiProvider, string> = { openai: "gpt-4o-mini", gemini: "gemini-2.5-flash" };
+// 2026-12 기준 각 업체의 최신 저가형 모델 (공식 문서 확인).
+// gpt-4o-mini 는 2027-01-14 종료 예정, gemini-2.5-flash 는 2026-12-01 종료되어 아래 모델로 바뀜.
+export const DEFAULT_MODELS: Record<AiProvider, string> = { openai: "gpt-6-luna", gemini: "gemini-3.5-flash-lite" };
 
 export type TeacherAiStatus = { configured: false } | { configured: true; provider: AiProvider; model: string; keyHint: string; verifiedAt: string | null };
 
@@ -47,7 +49,7 @@ export async function aiJson(cfg: AiConfig | null, system: string, user: string)
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+        generationConfig: { responseMimeType: "application/json" },
       }),
     });
     if (!res.ok) throw new Error(`Gemini 응답 오류 ${res.status}.`);
@@ -60,7 +62,6 @@ export async function aiJson(cfg: AiConfig | null, system: string, user: string)
       headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify({
         model: cfg.model,
-        temperature: 0.4,
         response_format: { type: "json_object" },
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
       }),

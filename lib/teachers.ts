@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { q1 } from "./db";
 import { hmac, normalizeCode, randomCode } from "./security";
 import { encryptSecret } from "./crypto";
-import { aiJson, type AiProvider } from "./ai";
+import type { AiProvider } from "./ai";
 
 /** 키 원문 대신 저장하는 찾기용 값. 같은 키를 다시 넣으면 같은 교사로 들어온다. */
 export const keyLookup = (apiKey: string) => hmac(`teacher-ai-key:${apiKey.trim()}`);
@@ -19,13 +19,20 @@ export function newRecoveryCode(): string {
 
 export const keyHint = (apiKey: string) => `…${apiKey.trim().slice(-4)}`;
 
-/** 업체에 아주 짧은 요청을 보내 키가 실제로 동작하는지 확인한다. 학생 자료는 보내지 않는다. */
-export async function checkKey(provider: AiProvider, model: string, apiKey: string): Promise<string | null> {
+/**
+ * 키가 실제로 유효한지 업체의 모델 목록 조회로 확인한다.
+ * 토큰 비용이 들지 않고, 학생 자료는 물론 어떤 프롬프트도 보내지 않는다.
+ */
+export async function checkKey(provider: AiProvider, _model: string, apiKey: string): Promise<string | null> {
   try {
-    await aiJson({ provider, model, apiKey }, '연결 확인용이다. {"ok": true} 만 JSON 으로 답한다.', "확인");
-    return null;
+    const signal = AbortSignal.timeout(15000);
+    const res = provider === "gemini"
+      ? await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { signal, headers: { "x-goog-api-key": apiKey.trim() } })
+      : await fetch("https://api.openai.com/v1/models", { signal, headers: { authorization: `Bearer ${apiKey.trim()}` } });
+    if (res.ok) return null;
+    return res.status === 401 || res.status === 403 || res.status === 400 ? `키가 유효하지 않습니다(${res.status}).` : `업체 응답 오류 ${res.status}.`;
   } catch (e) {
-    return (e as Error).name === "TimeoutError" ? "응답 시간이 초과되었습니다." : (e as Error).message;
+    return (e as Error).name === "TimeoutError" ? "응답 시간이 초과되었습니다." : "업체에 연결하지 못했습니다.";
   }
 }
 

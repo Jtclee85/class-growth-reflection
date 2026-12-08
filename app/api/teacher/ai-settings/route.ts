@@ -2,7 +2,7 @@ import { z } from "zod";
 import { q, q1 } from "@/lib/db";
 import { HttpError, body, ok, route } from "@/lib/http";
 import { requireTeacher } from "@/lib/session";
-import { DEFAULT_MODELS, teacherAiConfig, teacherAiStatus } from "@/lib/ai";
+import { aiJson, DEFAULT_MODELS, teacherAiConfig, teacherAiStatus } from "@/lib/ai";
 import { checkKey, detectProvider, keyLookup, saveTeacherKey } from "@/lib/teachers";
 import { skipAiKeyCheck } from "@/lib/env";
 import { audit } from "@/lib/audit";
@@ -39,12 +39,17 @@ export const PUT = route(async (req) => {
   return ok({ saved: true, status: await teacherAiStatus(t.id) });
 });
 
-/** 저장된 키로 연결만 다시 확인 */
+/** 저장된 키와 모델로 짧은 요청을 보내 실제 생성까지 되는지 확인 (학생 자료는 보내지 않음) */
 export const POST = route(async () => {
   const t = await requireTeacher();
   const cfg = await teacherAiConfig(t.id);
   if (!cfg) return ok({ verified: false, error: "등록된 키가 없습니다." });
-  const error = await checkKey(cfg.provider, cfg.model, cfg.apiKey);
+  let error: string | null = null;
+  try {
+    await aiJson(cfg, '연결 확인용이다. {"ok": true} 만 JSON 으로 답한다.', "확인");
+  } catch (e) {
+    error = (e as Error).name === "TimeoutError" ? "응답 시간이 초과되었습니다." : (e as Error).message;
+  }
   await q(`UPDATE teacher_ai_settings SET verified_at = CASE WHEN $2 THEN now() END WHERE teacher_id = $1`, [t.id, !error]);
   return ok({ verified: !error, error });
 });

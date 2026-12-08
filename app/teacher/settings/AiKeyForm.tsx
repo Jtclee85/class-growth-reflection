@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
 
 type Status = { configured: false } | { configured: true; provider: "openai" | "gemini"; model: string; keyHint: string; verifiedAt: string | null };
-const DEFAULTS = { openai: "gpt-4o-mini", gemini: "gemini-2.5-flash" } as const;
+const DEFAULTS = { openai: "gpt-6-luna", gemini: "gemini-3.5-flash-lite" } as const;
 
 export function AiKeyForm({ status }: { status: Status }) {
   const router = useRouter();
@@ -50,7 +50,7 @@ export function AiKeyForm({ status }: { status: Status }) {
             <dt>연결 확인</dt><dd>{status.verifiedAt ? new Date(status.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : <span className="tag tag-warn">확인 안 됨</span>}</dd>
           </dl>
         ) : <p className="muted">등록된 키가 없습니다.</p>}
-        {status.configured ? <button className="btn btn-sm" type="button" disabled={busy} onClick={test}>연결 다시 확인</button> : null}
+        {status.configured ? <button className="btn btn-sm" type="button" disabled={busy} onClick={test}>모델 동작 확인</button> : null}
       </div>
       <form className="panel" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <h2>키·모델 바꾸기</h2>

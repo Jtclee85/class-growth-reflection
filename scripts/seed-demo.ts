@@ -25,7 +25,7 @@ await db.query("BEGIN");
 const lookup = hmac(`teacher-ai-key:${fakeKey}`);
 const t = (await db.query(`INSERT INTO teachers (label, key_lookup) VALUES ('가상 교사', $1) ON CONFLICT (key_lookup) DO UPDATE SET label = EXCLUDED.label RETURNING id`, [lookup])).rows[0];
 await db.query(
-  `INSERT INTO teacher_ai_settings (teacher_id, provider, model, key_encrypted, key_hint) VALUES ($1, 'openai', 'gpt-4o-mini', $2, $3)
+  `INSERT INTO teacher_ai_settings (teacher_id, provider, model, key_encrypted, key_hint) VALUES ($1, 'openai', 'gpt-6-luna', $2, $3)
    ON CONFLICT (teacher_id) DO UPDATE SET key_encrypted = EXCLUDED.key_encrypted, key_hint = EXCLUDED.key_hint`,
   [t.id, encryptSecret(fakeKey), `…${fakeKey.slice(-4)}`],
 );

@@ -76,7 +76,7 @@ export function TeacherStart({ studentUrl }: { studentUrl: string }) {
         </div>
         {err ? <div className="notice notice-danger" role="alert" style={{ marginBottom: 12 }}>{err}</div> : null}
         <button className="btn btn-primary btn-block" type="submit" disabled={busy || apiKey.trim().length < 20}>{busy ? "키 확인 중…" : "키 입력하고 시작"}</button>
-        <p className="muted" style={{ marginTop: 12, fontSize: "0.85rem" }}>키는 서버에서 암호화해 저장하고 화면으로 다시 보내지 않습니다. 처음 등록할 때 키가 동작하는지 업체에 짧게 확인합니다(학생 자료는 보내지 않음).</p>
+        <p className="muted" style={{ marginTop: 12, fontSize: "0.85rem" }}>키는 서버에서 암호화해 저장하고 화면으로 다시 보내지 않습니다. 처음 등록할 때 업체에 키가 유효한지만 확인합니다(요금 없음, 학생 자료는 보내지 않음).</p>
       </form>
       <details className="panel">
         <summary>키를 바꿨거나 잃어버렸어요 (복구 코드로 들어가기)</summary>
