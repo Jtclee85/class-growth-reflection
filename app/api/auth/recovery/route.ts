@@ -14,7 +14,7 @@ export const POST = route(async (req) => {
   const t = await q1<{ id: string; label: string }>(`SELECT id, label FROM teachers WHERE recovery_lookup = $1`, [recoveryLookup(code)]);
   if (!t) {
     await recordAttempt(bucket);
-    throw new HttpError(401, "복구 코드가 맞지 않습니다.");
+    throw new HttpError(401, "교사 코드가 맞지 않습니다.");
   }
   await startTeacherSession(t.id);
   await audit({ kind: "teacher", id: t.id, label: t.label }, "teacher.login.recovery", null);

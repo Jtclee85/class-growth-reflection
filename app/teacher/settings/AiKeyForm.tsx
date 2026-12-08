@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
 
-type Status = { configured: false } | { configured: true; provider: "openai" | "gemini"; model: string; keyHint: string; verifiedAt: string | null };
+type Status = { configured: false; shared?: boolean } | { configured: true; shared: boolean; provider: "openai" | "gemini"; model: string; keyHint: string; verifiedAt: string | null };
 const DEFAULTS = { openai: "gpt-6-luna", gemini: "gemini-3.5-flash-lite" } as const;
 
 export function AiKeyForm({ status }: { status: Status }) {
@@ -33,7 +33,7 @@ export function AiKeyForm({ status }: { status: Status }) {
     router.refresh();
   };
   const reissue = async () => {
-    if (!confirm("복구 코드를 새로 만들까요? 이전 복구 코드는 바로 쓸 수 없게 됩니다.")) return;
+    if (!confirm("교사 코드를 새로 만들까요? 이전 교사 코드는 바로 쓸 수 없게 됩니다.")) return;
     const r = await api<{ recoveryCode: string }>("POST", "/api/teacher/recovery");
     if (r.ok) setRecovery(r.data.recoveryCode);
   };
@@ -46,15 +46,15 @@ export function AiKeyForm({ status }: { status: Status }) {
           <dl className="kv" style={{ marginBottom: 12 }}>
             <dt>업체</dt><dd>{status.provider === "openai" ? "OpenAI" : "Google Gemini"}</dd>
             <dt>모델</dt><dd>{status.model}</dd>
-            <dt>키</dt><dd>{status.keyHint} (끝 4자리만 표시)</dd>
-            <dt>연결 확인</dt><dd>{status.verifiedAt ? new Date(status.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : <span className="tag tag-warn">확인 안 됨</span>}</dd>
+            <dt>키</dt><dd>{status.shared ? "개발자 제공 키 (내용은 표시하지 않음)" : `${status.keyHint} (끝 4자리만 표시)`}</dd>
+            {status.shared ? null : <><dt>연결 확인</dt><dd>{status.verifiedAt ? new Date(status.verifiedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : <span className="tag tag-warn">확인 안 됨</span>}</dd></>}
           </dl>
-        ) : <p className="muted">등록된 키가 없습니다.</p>}
+        ) : <p className="muted">{status.shared ? "개발자 제공 키가 아직 설정되지 않아 규칙 기반 문장으로 만들어집니다." : "등록된 키가 없습니다."}</p>}
         {status.configured ? <button className="btn btn-sm" type="button" disabled={busy} onClick={test}>모델 동작 확인</button> : null}
       </div>
       <form className="panel" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <h2>키·모델 바꾸기</h2>
-        <p className="muted">키는 이 앱에 들어오는 열쇠이기도 합니다. 새 키로 바꾸면 다음부터 새 키로 들어오세요.</p>
+        <h2>{status.configured && !status.shared ? "키·모델 바꾸기" : "내 API 키 등록하기"}</h2>
+        <p className="muted">키는 이 앱에 들어오는 열쇠이기도 합니다. 등록하면 다음부터 이 키로도 들어올 수 있고, AI 는 내 키로 호출됩니다.</p>
         <div className="field">
           <label htmlFor="ap">업체</label>
           <select id="ap" value={provider} onChange={(e) => { setProvider(e.target.value as "openai" | "gemini"); setModel(""); }}>
@@ -74,10 +74,10 @@ export function AiKeyForm({ status }: { status: Status }) {
         {msg ? <div className={`notice ${msg.ok ? "notice-ok" : "notice-danger"}`} role="status" style={{ marginTop: 12 }}>{msg.text}</div> : null}
       </form>
       <div className="panel">
-        <h2>복구 코드</h2>
-        <p className="muted">키를 잃어버렸을 때 들어오는 코드입니다. 처음 시작할 때 한 번 보여 드렸습니다. 잃어버렸다면 새로 만드세요.</p>
+        <h2>교사 코드</h2>
+        <p className="muted">‘교사 코드로 다시 들어가기’에 쓰는 코드입니다. 처음 시작할 때 한 번 보여 드렸습니다. 잃어버렸다면 새로 만드세요.</p>
         {recovery ? <p><strong className="code-big">{recovery}</strong> <span className="muted">(지금 한 번만 표시)</span></p> : null}
-        <button className="btn" type="button" onClick={reissue}>복구 코드 새로 만들기</button>
+        <button className="btn" type="button" onClick={reissue}>교사 코드 새로 만들기</button>
       </div>
     </div>
   );

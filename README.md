@@ -11,6 +11,7 @@
 |---|---|---|
 | 학생 | `/student` | 학급 코드 + 이름 + 학생별 8자리 접속 코드 |
 | 교사 | `/teacher` (`/teacher/login`) | 교사 본인의 OpenAI 또는 Gemini API 키 입력 (Google 로그인·승인 없음), 분실 시 복구 코드 |
+| 교사 (비밀번호) | `/teacher/password` | 개발자에게 받은 비밀번호(`DEVELOPER_ACCESS_PASSWORD`)로 시작, 개발자 OpenAI 키(`SHARED_OPENAI_API_KEY`) 사용, 재입장은 교사 코드 |
 | 교사 설정 | `/teacher/settings` | 키·모델 바꾸기, 연결 확인, 복구 코드 재발급 |
 
 ## 교사가 쓰는 순서
@@ -32,7 +33,7 @@
 
 ## 환경 변수 (값은 `.env.example` 참고, Git 에 커밋하지 않음)
 
-`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `APP_SECRET`, `AI_TIMEOUT_MS`, `CRON_SECRET`, `TEST_SKIP_AI_KEY_CHECK`(자동 테스트 전용, 운영에서는 무시)
+`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `APP_SECRET`, `AI_TIMEOUT_MS`, `CRON_SECRET`, `DEVELOPER_ACCESS_PASSWORD`·`SHARED_OPENAI_API_KEY`·`SHARED_OPENAI_MODEL`(선택), `TEST_SKIP_AI_KEY_CHECK`(자동 테스트 전용, 운영에서는 무시)
 
 AI API 키는 환경 변수에 두지 않습니다. 운영 중 `APP_SECRET` 을 바꾸면 교사 키·복구 코드·학생 접속 코드가 모두 맞지 않게 되므로 바꾸지 마세요.
 
@@ -52,7 +53,7 @@ npm run dev
 
 ```bash
 npm test                     # 단위 테스트 (배정 균형, 수식 방지, 검증, 초안 출처 규칙 등)
-npm run build && TEST_SKIP_AI_KEY_CHECK=true npx next start -p 3100   # 테스트 DB 로 서버 실행
+npm run build && TEST_SKIP_AI_KEY_CHECK=true DEVELOPER_ACCESS_PASSWORD=e2e-test-password SHARED_OPENAI_API_KEY=sk-fake-shared-e2e-key-9999 npx next start -p 3100   # 테스트 DB 로 서버 실행
 E2E_BASE_URL=http://localhost:3100 DATABASE_URL=... npm run test:e2e
 ```
 

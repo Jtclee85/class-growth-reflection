@@ -1,6 +1,7 @@
 // HTTP 통합 테스트: 실행 중인 서버(E2E_BASE_URL)와 같은 DB(DATABASE_URL)에 가상 데이터로 실행한다.
 // 예) E2E_BASE_URL=http://localhost:3100 DATABASE_URL=postgres://.../growth_test node --import tsx --test tests/e2e.test.ts
 // 서버는 TEST_SKIP_AI_KEY_CHECK=true 로 띄운다(가짜 키로 교사 입장. 운영에서는 이 값이 무시됨).
+// 비밀번호 입장 테스트용: DEVELOPER_ACCESS_PASSWORD=e2e-test-password, SHARED_OPENAI_API_KEY=sk-fake-shared-e2e-key-9999 (가짜 값)
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
@@ -151,6 +152,29 @@ test("API 키만으로 교사 시작: 학급 코드 발급, 같은 키로 재입
   assert.equal((await evil.json("POST", "/api/classes", { schoolYear: 2026, name: "x" })).status, 403);
   assert.equal((await evil.json("POST", "/api/auth/teacher", { apiKey: key })).status, 403);
   await db.query(`DELETE FROM classes WHERE id = $1`, [c.data.classId]);
+});
+
+test("개발자 비밀번호로 시작: 교사마다 별도 계정, 교사 코드로 재입장, 개발자 키 비노출", { skip }, async () => {
+  const PW = process.env.E2E_DEV_PASSWORD ?? "e2e-test-password";
+  const SHARED = process.env.E2E_SHARED_KEY ?? "sk-fake-shared-e2e-key-9999";
+  assert.equal((await new Client().json("POST", "/api/auth/password", { password: "wrong" })).status, 401);
+  const p1 = new Client(), p2 = new Client();
+  const r1 = await p1.json("POST", "/api/auth/password", { password: PW, className: `비번반1${tag}` });
+  const r2 = await p2.json("POST", "/api/auth/password", { password: PW, className: `비번반2${tag}` });
+  assert.equal(r1.status, 201);
+  assert.equal(r2.status, 201);
+  assert.match(r1.data.classCode, /^[A-Z0-9]{6,10}$/);
+  assert.notEqual(r1.data.recoveryCode, r2.data.recoveryCode);
+  assert.equal((await p2.json("GET", `/api/classes/${r1.data.classId}/students`)).status, 404, "같은 비밀번호여도 남의 학급은 못 봄");
+  const st = await p1.json("GET", "/api/teacher/ai-settings");
+  assert.equal(st.data.configured, true);
+  assert.equal(st.data.shared, true);
+  assert.ok(!JSON.stringify(st.data).includes(SHARED) && !JSON.stringify(st.data).includes(SHARED.slice(-4)), "개발자 키 비노출");
+  assert.ok(!(await p1.html("/teacher/settings")).text.includes(SHARED.slice(-8)));
+  const back = new Client();
+  assert.equal((await back.json("POST", "/api/auth/recovery", { code: r1.data.recoveryCode })).status, 200);
+  assert.ok((await back.html("/teacher")).text.includes(r1.data.classCode));
+  await db.query(`DELETE FROM classes WHERE id = ANY($1)`, [[r1.data.classId, r2.data.classId]]);
 });
 
 test("접속 코드 추측 방지: 이름만으로 로그인 불가, 연속 실패 잠금", { skip }, async () => {

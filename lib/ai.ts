@@ -12,7 +12,20 @@ export type AiMeta = { provider: string; model: string };
 // gpt-4o-mini 는 2027-01-14 종료 예정, gemini-2.5-flash 는 2026-12-01 종료되어 아래 모델로 바뀜.
 export const DEFAULT_MODELS: Record<AiProvider, string> = { openai: "gpt-6-luna", gemini: "gemini-3.5-flash-lite" };
 
-export type TeacherAiStatus = { configured: false } | { configured: true; provider: AiProvider; model: string; keyHint: string; verifiedAt: string | null };
+export type TeacherAiStatus =
+  | { configured: false; shared?: boolean }
+  | { configured: true; shared: boolean; provider: AiProvider; model: string; keyHint: string; verifiedAt: string | null };
+
+/** 비밀번호로 들어온 교사가 쓰는 개발자 OpenAI 키 (서버 환경 변수에만 존재) */
+function sharedConfig(): AiConfig | null {
+  const apiKey = process.env.SHARED_OPENAI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return { provider: "openai", model: process.env.SHARED_OPENAI_MODEL?.trim() || DEFAULT_MODELS.openai, apiKey };
+}
+
+async function isSharedTeacher(teacherId: string): Promise<boolean> {
+  return Boolean((await q1<{ shared_ai: boolean }>(`SELECT shared_ai FROM teachers WHERE id = $1`, [teacherId]))?.shared_ai);
+}
 
 /** 화면 표시용: 키 원문은 돌려주지 않는다. */
 export async function teacherAiStatus(teacherId: string): Promise<TeacherAiStatus> {
@@ -20,7 +33,13 @@ export async function teacherAiStatus(teacherId: string): Promise<TeacherAiStatu
     `SELECT provider, model, key_hint, verified_at FROM teacher_ai_settings WHERE teacher_id = $1`,
     [teacherId],
   );
-  return r ? { configured: true, provider: r.provider, model: r.model, keyHint: r.key_hint, verifiedAt: r.verified_at } : { configured: false };
+  if (r) return { configured: true, shared: false, provider: r.provider, model: r.model, keyHint: r.key_hint, verifiedAt: r.verified_at };
+  // 자기 키가 없고 비밀번호로 들어온 교사면 개발자 키 (키 내용은 표시하지 않음)
+  if (await isSharedTeacher(teacherId)) {
+    const sc = sharedConfig();
+    return sc ? { configured: true, shared: true, provider: sc.provider, model: sc.model, keyHint: "개발자 제공 키", verifiedAt: null } : { configured: false, shared: true };
+  }
+  return { configured: false };
 }
 
 /** 서버 내부 전용: AI 를 호출하는 교사의 키를 복호화한다. */
@@ -29,7 +48,7 @@ export async function teacherAiConfig(teacherId: string): Promise<AiConfig | nul
     `SELECT provider, model, key_encrypted FROM teacher_ai_settings WHERE teacher_id = $1`,
     [teacherId],
   );
-  if (!r) return null;
+  if (!r) return (await isSharedTeacher(teacherId)) ? sharedConfig() : null;
   try {
     return { provider: r.provider, model: r.model, apiKey: decryptSecret(r.key_encrypted) };
   } catch {
