@@ -26,3 +26,9 @@ export async function requireOwnAssignment(s: StudentSession, p: PeriodRow, assi
   if (!a) throw new HttpError(404, "배정을 찾을 수 없어요.");
   return a;
 }
+
+/** 학생 화면이 바뀌어야 하는 상태(기간·응답 가능 여부·결과 공개)를 짧은 문자열로. 학생 자료는 담지 않는다. */
+export function periodStateKey(p: PeriodRow | null): string {
+  if (!p) return "none";
+  return `${p.id}:${periodAcceptsAnswers(p) ? "write" : p.status}:${p.results_released ? "released" : "hidden"}`;
+}

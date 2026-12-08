@@ -123,6 +123,7 @@ input::placeholder, textarea::placeholder { color: #8a8f94; }
 
 /* 항목 선택 (학생) */
 .choices { display: grid; gap: var(--s2); }
+.choices-wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .choice {
   display: flex; gap: var(--s3); align-items: flex-start; width: 100%; text-align: left;
   padding: var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface);
@@ -134,6 +135,14 @@ input::placeholder, textarea::placeholder { color: #8a8f94; }
 .choice[aria-pressed="true"] .mark { background: var(--accent); border-color: var(--accent); color: #fff; }
 .choice strong { display: block; }
 .choice small { display: block; color: var(--ink-2); }
+.choice { position: relative; }
+.choice-group { position: absolute; top: 6px; right: 10px; font-size: 0.7rem; color: var(--ink-2); opacity: 0.6; }
+.choice > span:nth-child(2) { padding-right: 28px; }
+.choice[data-tone="learn"]   { background: #eef4fb; border-left: 4px solid #6c9bd2; }
+.choice[data-tone="life"]    { background: #eef7ef; border-left: 4px solid #6aa877; }
+.choice[data-tone="relate"]  { background: #fdf1ea; border-left: 4px solid #d99267; }
+.choice[data-tone="express"] { background: #f4effa; border-left: 4px solid #9b80c4; }
+.choice[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); border-left-width: 4px; }
 .group-title { font-size: 0.85rem; font-weight: 700; color: var(--ink-3); margin: var(--s4) 0 var(--s2); }
 .scale { display: flex; gap: 6px; flex-wrap: wrap; }
 .scale button { min-width: 44px; min-height: 44px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--r); font: inherit; font-weight: 600; cursor: pointer; }

@@ -5,6 +5,8 @@ import { loadStudentView, myAssignments } from "@/lib/student-view";
 import { DEFAULT_NOTICE } from "@/lib/privacy";
 import { StudentTop } from "../StudentTop";
 import { ExtraPeerButton } from "./ExtraPeerButton";
+import { LiveState } from "./LiveState";
+import { periodStateKey } from "@/lib/student-access";
 
 export const metadata = { title: "내 활동" };
 
@@ -14,8 +16,9 @@ export default async function StudentHome() {
     return (
       <main className="shell">
         <StudentTop name={s.name} />
+        <LiveState stateKey={periodStateKey(null)} waiting goSelf />
         <h1>아직 시작 전이에요</h1>
-        <p className="muted-2">선생님이 활동을 열면 여기에서 시작할 수 있어요.</p>
+        <p className="muted-2">선생님이 활동을 열면 자동으로 시작 화면으로 넘어가요. 이 화면을 켜 두고 기다려 주세요.</p>
       </main>
     );
   }
@@ -41,6 +44,7 @@ export default async function StudentHome() {
   return (
     <main className="shell">
       <StudentTop name={s.name} />
+      <LiveState stateKey={periodStateKey(period)} waiting={!writable && !period.results_released} goSelf={!selfDone} />
       <p className="muted">{period.title} · {period.starts_on} ~ {period.ends_on}</p>
       <h1>{period.results_released ? "결과가 공개됐어요" : allDone ? "모두 제출했어요" : "할 일"}</h1>
       {!writable && !period.results_released ? (

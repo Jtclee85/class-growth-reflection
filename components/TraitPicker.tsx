@@ -1,8 +1,13 @@
 "use client";
-import { useState } from "react";
 import type { Trait } from "@/lib/survey";
 
-/** 항목을 묶음(배움·생활·관계·표현)별로 나눠 한 번에 한 묶음만 보여 준다. */
+/** 묶음별 카드 색 (배움·생활·관계·표현 순서대로) */
+const GROUP_TONES = ["learn", "life", "relate", "express"];
+
+/**
+ * 모든 항목을 한 화면에 보여 준다(묶음 탭을 두면 첫 묶음에서만 고르고 넘어가기 쉽다).
+ * 묶음은 카드 색과 카드 오른쪽 위의 작은 글씨로만 구분한다.
+ */
 export function TraitPicker({
   traits, selected, max, disabledKeys = [], onToggle, legend,
 }: {
@@ -14,33 +19,24 @@ export function TraitPicker({
   legend: string;
 }) {
   const groups = [...new Set(traits.map((t) => t.group))];
-  const [group, setGroup] = useState(groups[0]);
   const full = selected.length >= max;
   return (
     <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="sr-only">{legend}</legend>
-      <div className="row" role="tablist" aria-label="항목 묶음" style={{ gap: 6 }}>
-        {groups.map((g) => {
-          const n = traits.filter((t) => t.group === g && selected.includes(t.key)).length;
-          return (
-            <button key={g} type="button" role="tab" aria-selected={g === group} className={`btn btn-sm ${g === group ? "btn-primary" : ""}`} onClick={() => setGroup(g)}>
-              {g}{n ? ` ${n}` : ""}
-            </button>
-          );
-        })}
-      </div>
-      <div className="choices" style={{ marginTop: 12 }} role="tabpanel">
-        {traits.filter((t) => t.group === group).map((t) => {
+      <div className="choices choices-wide" style={{ marginTop: 12 }}>
+        {traits.map((t) => {
           const on = selected.includes(t.key);
           const blocked = disabledKeys.includes(t.key);
           const idx = selected.indexOf(t.key);
+          const tone = GROUP_TONES[groups.indexOf(t.group) % GROUP_TONES.length];
           return (
-            <button key={t.key} type="button" className="choice" aria-pressed={on} disabled={blocked || (!on && full)} onClick={() => onToggle(t.key)}>
+            <button key={t.key} type="button" className="choice" data-tone={tone} aria-pressed={on} disabled={blocked || (!on && full)} onClick={() => onToggle(t.key)}>
               <span className="mark" aria-hidden="true">{on ? idx + 1 : ""}</span>
               <span>
                 <strong>{t.label}</strong>
-                <small>{blocked ? "강점으로 이미 골랐어요" : t.description}</small>
+                <small>{blocked ? "이미 다른 쪽에서 골랐어요" : t.description}</small>
               </span>
+              <span className="choice-group">{t.group}</span>
             </button>
           );
         })}
