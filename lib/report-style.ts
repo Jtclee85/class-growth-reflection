@@ -89,6 +89,8 @@ const COMPARE = /(다른 (친구|학생)들?보다|반에서 (가장|제일)|학
 const SUBJECT = /(^|\s)(이 학생은|본 학생은|학생은|해당 학생은|그는|그녀는)/;
 const SUPERLATIVE = /(가장|최고|완벽|탁월하게 뛰어|흠잡을 데)/;
 const NEGATIVE_PERSON = /(게으름|게으른|이기적|산만한 아이|버릇없|성격이 (나쁨|급함)|문제아|고집이 셈)/;
+const META = /(언급함|평가받음|평가를 받음|돌아봄|꼽음|꼽았|스스로 평가|자기평가|동료평가|친구들이 말함)/;
+const AWARD = /(대상|금상|은상|동상|최우수상|우수상|장려상|수상|콩쿠르|경시대회|대회에서)/;
 const CLICHE = /(앞으로가 (더욱 )?기대되는 학생|무한한 가능성|귀감이 됨|모범이 되는 학생임|장래가 촉망)/;
 
 /** 문체 점검. names 를 주면 학생 실명 사용도 확인한다. */
@@ -106,6 +108,8 @@ export function checkReportStyle(text: string, names: string[] = []): StyleIssue
     if (COMPARE.test(s)) issues.push({ code: "compare", sentence: n, message: `${n}번째 문장: 다른 학생과 비교·서열화하는 표현은 빼기` });
     else if (SUPERLATIVE.test(s)) issues.push({ code: "superlative", sentence: n, message: `${n}번째 문장: 최상급·과장 표현은 근거가 있을 때만` });
     if (NEGATIVE_PERSON.test(s)) issues.push({ code: "negative", sentence: n, message: `${n}번째 문장: 인격을 규정하는 부정적 표현 대신 바꿀 수 있는 행동으로 쓰기` });
+    if (META.test(s)) issues.push({ code: "meta", sentence: n, message: `${n}번째 문장: ‘친구들이 언급함’, ‘스스로 돌아봄’ 같은 자료 설명 대신 교사가 본 학생의 모습으로 쓰기` });
+    if (AWARD.test(s)) issues.push({ code: "award", sentence: n, message: `${n}번째 문장: 수상·대회 실적은 행동특성에 쓰지 않음(교외 수상 기재 불가)` });
     if (CLICHE.test(s)) issues.push({ code: "cliche", sentence: n, message: `${n}번째 문장: 근거 없는 상투적 기대 문장은 빼거나 강점·실천과 연결하기` });
   });
   // 강조 표현 남용: 문단에서 2번 넘게

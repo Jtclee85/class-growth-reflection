@@ -108,14 +108,28 @@ test("초안: 출처 없는 문장 제거, 관찰 없는 문장은 확인 필요
   assert.deepEqual(d.sentences[1].sources, ["A1"]);
 });
 
-test("규칙 기반 초안: 관찰만 문장화", () => {
+test("규칙 기반 초안: 교사 시점 문단, 관찰은 근거 확정, 강점 문구는 확인 필요", async () => {
+  const { checkReportStyle } = await import("../lib/report-style.ts");
   const d = ruleDraft(ev);
-  assert.equal(d.sentences.length, 1);
-  assert.deepEqual(d.sentences[0].sources, ["O1"]);
-  assert.ok(d.checks.some((c) => c.includes("협동")));
-  const none = ruleDraft({ ...ev, items: ev.items.filter((i) => i.kind !== "obs"), observationCount: 0 });
+  assert.equal(d.sentences[0].text, "과학 실험에서 모둠 기록을 맡아 정리함.");
+  assert.equal(d.sentences[0].needsCheck, false);
+  const team = d.sentences.find((x) => x.kind === "strength")!;
+  assert.ok(team.text.includes("협력"));
+  assert.deepEqual(team.sources.sort(), ["A1", "S1"]);
+  assert.equal(team.needsCheck, true);
+  const para = d.sentences.map((x) => x.text).join(" ");
+  assert.ok(!/언급|평가받|돌아봄|꼽/.test(para), "자료 설명 표현 없음");
+  assert.deepEqual(checkReportStyle(para), []);
+  const none = ruleDraft({ ...ev, items: [], traitSummary: [], observationCount: 0 });
   assert.equal(none.sentences.length, 0);
-  assert.ok(none.checks[0].includes("관찰 기록이 없어"));
+  assert.ok(none.checks[0].includes("근거가 부족"));
+});
+
+test("문체 점검: 자료 설명 표현·수상 실적", async () => {
+  const { checkReportStyle } = await import("../lib/report-style.ts");
+  const codes = (t: string) => checkReportStyle(t).map((i) => i.code);
+  assert.ok(codes("수업에 집중하는 모습을 친구들로부터 강점으로 평가받음.").includes("meta"));
+  assert.ok(codes("콩쿠르에서 대상을 받은 일을 뿌듯한 경험으로 꼽음.").includes("award"));
 });
 
 test("명단 해석", () => {

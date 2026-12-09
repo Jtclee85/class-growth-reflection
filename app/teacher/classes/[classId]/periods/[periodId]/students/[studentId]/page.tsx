@@ -124,7 +124,7 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
 
           <section className="panel">
             <h2>행동특성 및 종합의견 참고 초안</h2>
-            <p className="muted" style={{ fontSize: "0.9rem" }}>근거: <span className="source">S</span> 자기평가 · <span className="source">P</span> 동료평가 서술 · <span className="source">A</span> 동료평가 집계 · <span className="source">O</span> 교사 관찰. 교사 관찰(O)이 없는 문장은 ‘확인 필요’로 표시됩니다. 생활기록부에 자동 입력되지 않습니다.</p>
+            <p className="muted" style={{ fontSize: "0.9rem" }}>근거: <span className="source">S</span> 자기평가 · <span className="source">P</span> 동료평가 서술 · <span className="source">A</span> 동료평가 집계 · <span className="source">O</span> 교사 관찰. 자기평가·친구 평가·교사 관찰을 바탕으로 담임교사 시점의 한 문단을 만듭니다. 교사 관찰이 없는 문장은 근거 보기에서 ‘교사 확인 필요’로 표시됩니다.</p>
             <div className="row" style={{ marginBottom: 12 }}>
               <ActionButton url={`/api/periods/${p.id}/students/${st.id}/draft`} body={{ useAi: ai.available }} label={report?.draft ? "초안 다시 만들기" : ai.available ? "AI 초안 만들기" : "규칙 기반 초안 만들기"} busyLabel="만드는 중…" className="btn btn-sm btn-primary" />
               {ai.available ? <ActionButton url={`/api/periods/${p.id}/students/${st.id}/draft`} body={{ useAi: false }} label="규칙 기반으로 만들기" /> : null}
@@ -134,21 +134,31 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
                 <p className="muted" style={{ fontSize: "0.85rem" }}>{report.draft_source === "ai" ? "AI" : "규칙 기반"} · {report.generated_at ? new Date(report.generated_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : ""} · 입력 범위: 자기평가 {String(report.input_scope?.self_items ?? 0)}, 동료 서술 {String(report.input_scope?.peer_items ?? 0)}, 관찰 {String(report.input_scope?.observations ?? 0)} (이름 가림, 평가자 정보 제외)</p>
                 {report.last_error ? <div className="notice notice-warn">{report.last_error}</div> : null}
                 {report.draft.sentences.length ? (
-                  <ol className="bullets">
-                    {report.draft.sentences.map((s, i) => (
-                      <li key={i} style={{ marginBottom: 8 }}>
-                        <span>{s.text}</span> {s.needsCheck ? <span className="tag tag-warn">확인 필요</span> : <span className="tag tag-ok">관찰 근거</span>}
-                        {s.styleNotes?.length ? <div className="muted" style={{ fontSize: "0.85rem", color: "var(--warn, #9a5b00)" }}>문체 점검: {s.styleNotes.join(" · ")}</div> : null}
-                        <details style={{ fontSize: "0.88rem" }}>
-                          <summary>출처 {s.sources.join(", ")}</summary>
-                          <ul className="bullets">{s.sources.map((id) => <li key={id}><span className="source">{id}</span> {evMap.get(id)?.text ?? "(근거 없음)"}</li>)}</ul>
-                        </details>
-                      </li>
-                    ))}
-                  </ol>
+                  <>
+                    <p style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 10, padding: "12px 14px", lineHeight: 1.8, margin: 0 }}>
+                      {report.draft.sentences.map((s) => s.text).join(" ")}
+                    </p>
+                    <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>{report.draft.sentences.map((s) => s.text).join(" ").length}자 · 생활기록부에 자동 입력되지 않습니다.</p>
+                    {report.draft.sentences.some((s) => s.styleNotes?.length) ? (
+                      <div className="notice notice-warn" style={{ fontSize: "0.88rem" }}><strong>문체 점검</strong>
+                        <ul className="bullets">{report.draft.sentences.flatMap((s, i) => (s.styleNotes ?? []).map((n, k) => <li key={`${i}-${k}`}>{i + 1}번째 문장: {n}</li>))}</ul>
+                      </div>
+                    ) : null}
+                    <details style={{ fontSize: "0.9rem" }}>
+                      <summary>문장별 근거 보기 (교사 관찰 근거 {report.draft.sentences.filter((s) => !s.needsCheck).length}/{report.draft.sentences.length}문장)</summary>
+                      <ol className="bullets" style={{ marginTop: 8 }}>
+                        {report.draft.sentences.map((s, i) => (
+                          <li key={i} style={{ marginBottom: 8 }}>
+                            <span>{s.text}</span> {s.needsCheck ? <span className="tag tag-warn">교사 확인 필요</span> : <span className="tag tag-ok">관찰 근거</span>}
+                            <ul className="bullets">{s.sources.map((id) => <li key={id}><span className="source">{id}</span> {evMap.get(id)?.text ?? "(근거 없음)"}</li>)}</ul>
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  </>
                 ) : <p className="muted">근거가 충분한 문장이 없습니다.</p>}
                 {report.draft.checks.length ? (
-                  <div className="notice notice-warn"><strong>추가 관찰 필요</strong><ul className="bullets">{report.draft.checks.map((c, i) => <li key={i}>{c}</li>)}</ul></div>
+                  <div className="notice notice-warn"><strong>확인해 주세요</strong><ul className="bullets">{report.draft.checks.map((c, i) => <li key={i}>{c}</li>)}</ul></div>
                 ) : null}
               </div>
             ) : <p className="muted">아직 초안이 없습니다.</p>}
@@ -156,7 +166,7 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
               <summary>문장 작성 지침 (행동특성 및 종합의견 문체)</summary>
               <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "0.88rem", lineHeight: 1.6, marginTop: 8 }}>{REPORT_STYLE_GUIDE}</pre>
             </details>
-            <ReportEditor periodId={p.id} studentId={st.id} studentName={st.name} initial={report?.final_text ?? ""} confirmed={report?.status === "confirmed"} suggestion={report?.draft?.sentences.filter((s) => !s.needsCheck).map((s) => s.text).join(" ") ?? ""} />
+            <ReportEditor periodId={p.id} studentId={st.id} studentName={st.name} initial={report?.final_text ?? ""} confirmed={report?.status === "confirmed"} suggestion={report?.draft?.sentences.map((s) => s.text).join(" ") ?? ""} />
           </section>
         </div>
       </div>

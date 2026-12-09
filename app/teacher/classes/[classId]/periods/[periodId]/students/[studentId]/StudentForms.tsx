@@ -43,7 +43,7 @@ export function ReportEditor({ periodId, studentId, studentName, initial, confir
   return (
     <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
       <div className="row-between"><label htmlFor="final" style={{ margin: 0 }}>교사 수정본 {confirmed ? <span className="tag tag-ok">확인 완료</span> : null}</label>
-        {suggestion && !text ? <button type="button" className="btn btn-sm btn-quiet" onClick={() => setText(suggestion)}>관찰 근거 문장 가져오기</button> : null}</div>
+        {suggestion && !text ? <button type="button" className="btn btn-sm btn-quiet" onClick={() => setText(suggestion)}>초안 문단 가져오기</button> : null}</div>
       <textarea id="final" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="초안을 참고해 교사가 직접 작성·수정합니다." />
       <div className="counter">{text.length}자</div>
       {text.trim() ? (() => {
