@@ -1,3 +1,4 @@
+import { REPORT_STYLE_GUIDE } from "@/lib/report-style";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { q, q1 } from "@/lib/db";
@@ -137,6 +138,7 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
                     {report.draft.sentences.map((s, i) => (
                       <li key={i} style={{ marginBottom: 8 }}>
                         <span>{s.text}</span> {s.needsCheck ? <span className="tag tag-warn">확인 필요</span> : <span className="tag tag-ok">관찰 근거</span>}
+                        {s.styleNotes?.length ? <div className="muted" style={{ fontSize: "0.85rem", color: "var(--warn, #9a5b00)" }}>문체 점검: {s.styleNotes.join(" · ")}</div> : null}
                         <details style={{ fontSize: "0.88rem" }}>
                           <summary>출처 {s.sources.join(", ")}</summary>
                           <ul className="bullets">{s.sources.map((id) => <li key={id}><span className="source">{id}</span> {evMap.get(id)?.text ?? "(근거 없음)"}</li>)}</ul>
@@ -150,7 +152,11 @@ export default async function StudentEvidence({ params }: { params: Promise<{ cl
                 ) : null}
               </div>
             ) : <p className="muted">아직 초안이 없습니다.</p>}
-            <ReportEditor periodId={p.id} studentId={st.id} initial={report?.final_text ?? ""} confirmed={report?.status === "confirmed"} suggestion={report?.draft?.sentences.filter((s) => !s.needsCheck).map((s) => s.text).join(" ") ?? ""} />
+            <details style={{ margin: "12px 0" }}>
+              <summary>문장 작성 지침 (행동특성 및 종합의견 문체)</summary>
+              <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: "0.88rem", lineHeight: 1.6, marginTop: 8 }}>{REPORT_STYLE_GUIDE}</pre>
+            </details>
+            <ReportEditor periodId={p.id} studentId={st.id} studentName={st.name} initial={report?.final_text ?? ""} confirmed={report?.status === "confirmed"} suggestion={report?.draft?.sentences.filter((s) => !s.needsCheck).map((s) => s.text).join(" ") ?? ""} />
           </section>
         </div>
       </div>

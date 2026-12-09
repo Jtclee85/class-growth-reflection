@@ -1,4 +1,5 @@
 "use client";
+import { checkReportStyle } from "@/lib/report-style";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/components/api";
@@ -30,7 +31,7 @@ export function ObservationForm({ classId, studentId, periodId }: { classId: str
   );
 }
 
-export function ReportEditor({ periodId, studentId, initial, confirmed, suggestion }: { periodId: string; studentId: string; initial: string; confirmed: boolean; suggestion: string }) {
+export function ReportEditor({ periodId, studentId, studentName, initial, confirmed, suggestion }: { periodId: string; studentId: string; studentName: string; initial: string; confirmed: boolean; suggestion: string }) {
   const router = useRouter();
   const [text, setText] = useState(initial);
   const [msg, setMsg] = useState("");
@@ -45,6 +46,15 @@ export function ReportEditor({ periodId, studentId, initial, confirmed, suggesti
         {suggestion && !text ? <button type="button" className="btn btn-sm btn-quiet" onClick={() => setText(suggestion)}>관찰 근거 문장 가져오기</button> : null}</div>
       <textarea id="final" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="초안을 참고해 교사가 직접 작성·수정합니다." />
       <div className="counter">{text.length}자</div>
+      {text.trim() ? (() => {
+        const issues = checkReportStyle(text, [studentName]);
+        return issues.length ? (
+          <div className="notice notice-warn" style={{ margin: "8px 0" }}>
+            <strong>문체 점검 {issues.length}건</strong> <span className="muted">(자동 점검이라 틀릴 수 있어요. 참고만 하세요.)</span>
+            <ul className="bullets">{issues.slice(0, 8).map((i, k) => <li key={k}>{i.message}</li>)}</ul>
+          </div>
+        ) : <p className="muted" style={{ margin: "8px 0", fontSize: "0.88rem" }}>문체 점검: 걸린 항목이 없습니다.</p>;
+      })() : null}
       <div className="row">
         <button className="btn btn-sm" type="button" onClick={() => save(false)}>임시 저장</button>
         <button className="btn btn-sm btn-primary" type="button" onClick={() => save(true)} disabled={!text.trim()}>교사 확인 완료</button>

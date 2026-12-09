@@ -1,3 +1,4 @@
+import { toNounEnding } from "./report-style";
 import { createHash } from "node:crypto";
 import { q, q1 } from "./db";
 import type { PeriodRow } from "./authz";
@@ -190,7 +191,7 @@ export async function buildEvidence(p: PeriodRow, studentId: string): Promise<Ev
   return { items, traitSummary, peerTotal: peers.length, observationCount: obs.length };
 }
 
-export type DraftSentence = { text: string; kind: "strength" | "growth" | "general"; sources: string[]; needsCheck: boolean };
+export type DraftSentence = { text: string; kind: "strength" | "growth" | "general"; sources: string[]; needsCheck: boolean; styleNotes?: string[] };
 export type Draft = { sentences: DraftSentence[]; checks: string[] };
 
 /** AI 초안 검증: 존재하지 않는 출처는 버리고, 출처 없는 문장은 제외하며, 교사 관찰(O)이 없는 문장은 확인 필요로 표시한다. */
@@ -212,22 +213,25 @@ export function sanitizeDraft(raw: unknown, ev: Evidence): Draft {
   return { sentences, checks };
 }
 
-/** AI 없이 만드는 규칙 기반 초안: 교사 관찰만 문장으로 쓰고, 나머지는 확인할 사항으로 남긴다. */
+/** AI 없이 만드는 규칙 기반 초안: 교사 관찰만 생활기록부 문체(명사형 종결)로 다듬어 쓰고, 나머지는 확인할 사항으로 남긴다. */
 export function ruleDraft(ev: Evidence): Draft {
-  const sentences: DraftSentence[] = ev.items
-    .filter((i) => i.kind === "obs")
-    .map((i) => ({
-      text: i.text.replace(/^\[교사 관찰 [^\]]+\]\s*/, "").replace(" — ", "에서 ").replace(" / 변화: ", ". 변화: ").replace(/([^.])$/, "$1."),
-      kind: "general" as const,
-      sources: [i.id],
-      needsCheck: false,
-    }));
+  const sentences: DraftSentence[] = [];
+  for (const i of ev.items.filter((x) => x.kind === "obs")) {
+    const m = i.text.match(/^\[교사 관찰 [^\]]+\]\s*(.*?) — (.*?)(?: \/ 변화: (.*))?$/);
+    if (!m) continue;
+    const [, context, behavior, change] = m;
+    const act = toNounEnding(behavior);
+    const text = context.trim() ? `${context.trim()}에서 ${act}` : act;
+    sentences.push({ text, kind: "general", sources: [i.id], needsCheck: false });
+    if (change?.trim()) sentences.push({ text: toNounEnding(change), kind: "growth", sources: [i.id], needsCheck: false });
+  }
   const checks: string[] = [];
   if (!ev.observationCount) checks.push("교사 관찰 기록이 없어 초안 문장을 만들지 않았습니다. 관찰 기록을 먼저 입력하세요.");
   for (const t of ev.traitSummary.slice(0, 5)) {
     if (t.self === "strength" && t.peerCount >= 2) checks.push(`‘${t.label}’: 자기평가와 동료평가 ${t.peerCount}건에서 강점으로 언급됨. 교사가 직접 관찰한 장면으로 확인 필요.`);
     else if (t.self === "growth") checks.push(`‘${t.label}’: 학생이 성장할 점으로 선택함. 올해 변화가 있었는지 관찰 필요.`);
   }
+  if (sentences.length) checks.push("규칙 기반 초안은 관찰 메모를 문장 끝만 다듬은 것입니다. 연결 표현과 문장 구조는 직접 다듬어 주세요.");
   return { sentences, checks };
 }
 

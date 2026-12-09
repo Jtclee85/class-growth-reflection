@@ -3,7 +3,8 @@ import { sha256 } from "./security";
 import { allowAttempt, recordAttempt } from "./throttle";
 import { aiJson, maskNames, teacherAiConfig, type AiConfig } from "./ai";
 import type { PeriodRow } from "./authz";
-import { buildEvidence, buildStudentResult, ruleCoaching, ruleDraft, sanitizeCoaching, sanitizeDraft } from "./results";
+import { buildEvidence, buildStudentResult, ruleCoaching, ruleDraft, sanitizeCoaching, sanitizeDraft, type Draft } from "./results";
+import { REPORT_STYLE_GUIDE, checkReportStyle } from "./report-style";
 
 async function classNames(classId: string) {
   return (await q<{ name: string }>(`SELECT name FROM students WHERE class_id = $1`, [classId])).map((r) => r.name);
@@ -103,15 +104,32 @@ export async function ensureCoaching(p: PeriodRow, studentId: string): Promise<"
   return "generated";
 }
 
-const DRAFT_SYSTEM = `너는 초등학교 교사의 학교생활기록부 '행동특성 및 종합의견' 작성을 돕는 보조자다. 교사가 검토·수정할 참고 초안만 만든다.
-규칙:
-- 제공된 근거 목록(S=자기평가, P=동료평가 서술, A=동료평가 집계, O=교사 관찰)에 있는 내용만 사용한다. 새로운 사실을 만들지 않는다.
+const DRAFT_SYSTEM = `너는 초등학교 담임교사의 학교생활기록부 '행동특성 및 종합의견' 작성을 돕는 보조자다. 교사가 검토·수정할 참고 초안만 만든다.
+
+[근거 사용 규칙]
+- 제공된 근거 목록(S=자기평가, P=동료평가 서술, A=동료평가 집계, O=교사 관찰)에 있는 내용만 사용한다. 새로운 사실·행동·역량을 만들지 않는다.
 - 모든 문장에 근거 ID를 sources 로 단다. 근거가 없는 문장은 쓰지 않는다.
-- 자기평가(S)나 동료평가(P, A)만으로 사실을 확정하지 않는다. 교사 관찰(O)이 없는 내용은 "~라고 스스로 평가함", "친구들이 ~라고 언급함"처럼 출처를 드러내거나 checks 로 보낸다.
-- 성격을 단정하지 않고 관찰 가능한 행동과 변화로 쓴다. 학생 실명과 평가자 정보를 쓰지 않는다.
-- 문장은 생활기록부 문체(~함, ~임)로 짧게 쓴다.
+- 교사 관찰(O)을 문장의 중심 근거로 삼는다. 자기평가(S)나 동료평가(P, A)만 있는 내용은 사실로 단정하지 말고 "~을 자신의 강점으로 꼽음", "친구들로부터 ~한다는 평가를 받음"처럼 출처가 드러나게 쓰거나 checks 로 보낸다.
+- 학생 실명과 평가자 정보를 쓰지 않는다. 근거 속 '○○' 같은 가림 표시는 문장에 옮기지 않는다.
 - 근거가 부족한 영역은 문장을 만들지 말고 checks 에 "추가 관찰 필요: 무엇을 관찰하면 되는지"를 적는다.
-JSON 형식: {"sentences": [{"text": "...", "kind": "strength|growth|general", "sources": ["O1", "A2"]}], "checks": ["..."]}`;
+
+${REPORT_STYLE_GUIDE}
+
+[출력 형식]
+- sentences 는 이어 붙이면 그대로 한 문단이 되도록 자연스러운 순서로 쓴다(보통 3~6문장). 문장마다 구조와 종결어미를 다르게 한다.
+- 한 문장에 여러 근거를 묶을 수 있다. 의미가 겹치는 근거는 한 문장으로 통합한다.
+- JSON 으로만 답한다: {"sentences": [{"text": "...", "kind": "strength|growth|general", "sources": ["O1", "A2"]}], "checks": ["..."]}`;
+
+const DRAFT_REVISE = `아래 초안 문장에서 문체 점검에 걸린 문제를 고쳐라. 근거(sources)와 내용은 그대로 두고 표현만 고친다. 새로운 사실을 더하지 않는다.
+${REPORT_STYLE_GUIDE}
+같은 JSON 형식으로만 답한다: {"sentences": [{"text": "...", "kind": "...", "sources": ["..."]}], "checks": ["..."]}`;
+
+const draftIssueCount = (d: Draft, names: string[]) => checkReportStyle(d.sentences.map((x) => x.text).join(" "), names).length;
+
+/** 문장별 문체 점검 결과를 붙인다 (교사 화면에 표시) */
+function withStyleNotes(d: Draft, names: string[]): Draft {
+  return { ...d, sentences: d.sentences.map((x) => ({ ...x, styleNotes: checkReportStyle(x.text, names).map((i) => i.message.replace(/^1번째 문장: /, "")) })) };
+}
 
 export async function generateDraft(p: PeriodRow, studentId: string, ai: AiConfig | null) {
   const ev = await buildEvidence(p, studentId);
@@ -133,12 +151,25 @@ export async function generateDraft(p: PeriodRow, studentId: string, ai: AiConfi
       const r = await aiJson(ai, DRAFT_SYSTEM, JSON.stringify({ evidence: payload }));
       draft = sanitizeDraft(r.data, ev);
       meta = r.meta;
+      // 문체 점검에 걸리면 한 번만 고쳐 달라고 하고, 문제가 줄었을 때만 바꾼다
+      const before = draftIssueCount(draft, names);
+      if (before && draft.sentences.length) {
+        const issues = checkReportStyle(draft.sentences.map((x) => x.text).join(" "), names).map((i) => i.message);
+        try {
+          const r2 = await aiJson(ai, DRAFT_REVISE, JSON.stringify({ evidence: payload, draft, issues }));
+          const revised = sanitizeDraft(r2.data, ev);
+          if (revised.sentences.length && draftIssueCount(revised, names) < before) draft = revised;
+        } catch {
+          // 고치기 실패는 무시하고 첫 초안을 쓴다
+        }
+      }
+      draft = withStyleNotes(draft, names);
     } catch (e) {
       error = `${(e as Error).message} 규칙 기반 초안으로 대체했습니다.`;
     }
   }
   const source = draft ? "ai" : "rule";
-  draft ??= ruleDraft(ev);
+  draft ??= withStyleNotes(ruleDraft(ev), names);
   await q(
     `INSERT INTO teacher_reports (period_id, student_id, evidence, draft, draft_source, ai_provider, ai_model, input_scope, generated_at, last_error, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), $9, now())

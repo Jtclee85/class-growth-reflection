@@ -132,3 +132,20 @@ test("학급 코드·이름 정규화", () => {
   assert.equal(normalizeCode(" ab-cd "), "ABCD");
   assert.equal(normalizeName(" 김 가상 "), "김가상");
 });
+
+test("행특 문체 점검: 명사형 종결·존댓말·주어·이름·비교·종결 반복", async () => {
+  const { checkReportStyle, toNounEnding } = await import("../lib/report-style.ts");
+  const good = "모둠 활동에서 역할을 고르게 나누자고 먼저 제안하며 협력적인 분위기를 이끎. 과학 실험 결과를 표로 꼼꼼하게 정리하는 모습이 돋보임. 1학기에 비해 발표 횟수가 늘어나 자신의 생각을 조리 있게 말할 수 있음.";
+  assert.deepEqual(checkReportStyle(good, ["가상하늘"]), []);
+  const codes = (t: string, n: string[] = []) => checkReportStyle(t, n).map((i) => i.code);
+  assert.ok(codes("친구를 잘 도와줘요.").includes("polite"));
+  assert.ok(codes("친구를 잘 도와주었다.").includes("plain"));
+  assert.ok(codes("이 학생은 책임감이 강함.").includes("subject"));
+  assert.ok(codes("가상하늘은 성실함.", ["가상하늘"]).includes("name"));
+  assert.ok(codes("반에서 가장 성실함.").includes("compare"));
+  assert.ok(codes("수업에 집중함. 숙제를 끝까지 함. 청소를 꼼꼼히 함.").includes("repeat_ending"));
+  assert.ok(codes("매우 성실함. 항상 웃음. 매우 친절함.").includes("emphasis"));
+  assert.equal(toNounEnding("결과표를 끝까지 정리했다"), "결과표를 끝까지 정리함.");
+  assert.equal(toNounEnding("발표 횟수가 늘어남"), "발표 횟수가 늘어남.");
+  assert.equal(toNounEnding("기록을 맡아 정리해요."), "기록을 맡아 정리함.");
+});
