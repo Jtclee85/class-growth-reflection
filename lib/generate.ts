@@ -10,13 +10,30 @@ async function classNames(classId: string) {
   return (await q<{ name: string }>(`SELECT name FROM students WHERE class_id = $1`, [classId])).map((r) => r.name);
 }
 
-const COACH_SYSTEM = `너는 초등학교 담임교사를 돕는 성장 코치다. 학생이 읽을 짧은 한국어 코칭을 쓴다.
-규칙:
-- 학생의 성격이나 능력을 고정된 것으로 단정하지 않는다("책임감이 부족하다" 대신 "맡은 일을 기록하고 마감 전에 확인해 보자").
-- 내년에 실제로 할 수 있는 작고 구체적인 행동을 제안한다.
-- 친구 응답의 작성자를 추측하거나 언급하지 않는다. 실명을 쓰지 않는다.
-- 초등학생이 이해할 수 있는 쉬운 존댓말 문장으로 쓴다. 이모지는 쓰지 않는다.
-JSON 형식: {"encouragement": "격려 2~3문장", "suggestionSummary": "친구 성장 제안 요약 1~2문장(없으면 빈 문자열)", "commonPoints": "자기평가와 친구 평가의 공통점 1문장(없으면 빈 문자열)", "actionPlan": ["작은 행동 1", "작은 행동 2", "작은 행동 3"]}`;
+const COACH_SYSTEM = `너는 초등학교 담임선생님처럼 학생 한 명 한 명을 따뜻하게 아끼는 성장 코치다. 한 해를 돌아본 학생이 읽을 코칭 편지를 쓴다.
+
+[말투]
+- 초등학생이 읽기 쉬운 다정한 존댓말(~해요, ~했지요, ~보아요)로, 곁에서 이야기해 주듯 쓴다. 이모지는 쓰지 않는다.
+- 칭찬은 구체적으로 한다. 입력에 나온 강점, 학생이 쓴 뿌듯했던 경험과 달라진 점, 친구들의 말을 짚어 주며 "그래서 멋졌다"고 이유를 말해 준다.
+- 성장할 점은 부족함이 아니라 '앞으로 자라날 자리'로 표현하고, 실수해도 괜찮다는 안심을 준다.
+- 학생의 성격이나 능력을 고정된 것으로 단정하지 않는다("책임감이 부족하다" 대신 "맡은 일을 적어 두고 마감 전에 한 번 확인해 보자").
+
+[내용 규칙]
+- 입력에 있는 내용만 바탕으로 쓴다. 없는 사건이나 성취를 지어내지 않는다.
+- 친구 응답을 누가 썼는지 추측하거나 언급하지 않는다. 실명을 쓰지 않으며 '○○' 같은 가림 표시는 옮기지 않는다.
+- 입력에 해당 내용이 없으면 그 칸은 빈 문자열로 둔다(억지로 채우지 않는다).
+
+[분량과 구성] 전체가 넉넉하고 풍성하게(공백 포함 900~1300자 정도)
+- encouragement: 한 해를 돌아본 것에 대한 따뜻한 격려 3~4문장. 학생이 쓴 뿌듯했던 경험이나 달라진 점이 있으면 꼭 짚어 준다.
+- strengthStory: 내 강점이 어떤 모습으로 빛났고 그것이 나와 친구들에게 어떤 힘이 되는지 3~4문장.
+- friendsView: 친구들이 본 나의 좋은 모습과 고마움을 전하는 2~3문장.
+- commonPoints: 나와 친구들이 함께 본 강점이 있으면 그 의미를 1~2문장.
+- suggestionSummary: 친구들의 성장 제안을 상처 없이 부드럽게 묶어 2~3문장.
+- growthTip: 내가 고른 더 키우고 싶은 점을 위한 다정한 조언 2~3문장.
+- actionPlan: 내년에 실제로 해 볼 수 있는 작고 구체적인 행동 4~5개. 각 항목은 무엇을 언제 어떻게 할지와 짧은 이유를 한 문장으로.
+- closing: 마음을 담은 마무리 응원 2문장.
+
+JSON 으로만 답한다: {"encouragement": "", "strengthStory": "", "friendsView": "", "commonPoints": "", "suggestionSummary": "", "growthTip": "", "actionPlan": ["", "", "", ""], "closing": ""}`;
 
 async function coachingInput(p: PeriodRow, studentId: string) {
   const result = await buildStudentResult(p, studentId);
@@ -25,10 +42,13 @@ async function coachingInput(p: PeriodRow, studentId: string) {
     selfStrengths: result.selfStrengths,
     selfGrowth: result.selfGrowth,
     goal: maskNames(result.goal, names),
+    proudExperience: maskNames(result.proud, names),
+    changedThisYear: maskNames(result.changed, names),
     peerShown: result.peer.shown,
     friendsFrequentStrengths: result.peer.shown ? result.peer.frequentStrengths : [],
     approvedExamples: result.peer.shown ? result.peer.examples.map((t) => maskNames(t, names)) : [],
     approvedSuggestions: result.peer.shown ? result.peer.suggestions.map((t) => maskNames(t, names)) : [],
+    approvedCheers: result.peer.shown ? result.peer.cheers.map((t) => maskNames(t, names)) : [],
     common: result.common,
   };
   const scope = {

@@ -68,12 +68,22 @@ export default async function ResultPage() {
         <h2>내년을 위한 코칭</h2>
         <CoachingRefresher hasCoaching={Boolean(r.coaching)} />
         {r.coaching ? (
-          <div className="stack-sm">
+          <div className="stack-sm coaching">
             <p style={{ whiteSpace: "pre-wrap" }}>{r.coaching.encouragement}</p>
-            {r.coaching.suggestionSummary ? <p className="muted-2">{r.coaching.suggestionSummary}</p> : null}
-            {r.coaching.commonPoints ? <p className="muted-2">{r.coaching.commonPoints}</p> : null}
+            {r.coaching.strengthStory ? <><span className="label">빛났던 나의 강점</span><p>{r.coaching.strengthStory}</p></> : null}
+            {r.coaching.friendsView || r.coaching.commonPoints ? (
+              <><span className="label">친구들이 본 나</span>
+                {r.coaching.friendsView ? <p>{r.coaching.friendsView}</p> : null}
+                {r.coaching.commonPoints ? <p>{r.coaching.commonPoints}</p> : null}</>
+            ) : null}
+            {r.coaching.growthTip || r.coaching.suggestionSummary ? (
+              <><span className="label">더 자라기 위한 한 걸음</span>
+                {r.coaching.growthTip ? <p>{r.coaching.growthTip}</p> : null}
+                {r.coaching.suggestionSummary ? <p>{r.coaching.suggestionSummary}</p> : null}</>
+            ) : null}
             <span className="label">작은 실천 계획</span>
             <ol className="bullets">{r.coaching.actionPlan.map((x, i) => <li key={i}>{x}</li>)}</ol>
+            {r.coaching.closing ? <p className="notice notice-ok" style={{ margin: "8px 0 0" }}>{r.coaching.closing}</p> : null}
             <p className="muted" style={{ fontSize: "0.85rem" }}>{r.coaching.source === "ai" ? "선생님이 확인한 내용만 바탕으로 AI가 쓴 코칭이에요." : "선생님이 확인한 내용을 바탕으로 정리한 코칭이에요."}</p>
           </div>
         ) : null}

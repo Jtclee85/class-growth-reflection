@@ -163,7 +163,7 @@ export async function buildWorkbook(cls: ClassRow, p: PeriodRow, opt: ExportOpti
       result.peer.shown ? result.peer.frequentStrengths.join(", ") : "",
       result.peer.shown ? result.peer.examples.join("\n") : "",
       result.peer.shown ? result.peer.suggestions.join("\n") : "",
-      result.coaching ? [result.coaching.encouragement, result.coaching.suggestionSummary, result.coaching.commonPoints].filter(Boolean).join("\n") : "",
+      result.coaching ? [result.coaching.encouragement, result.coaching.strengthStory, result.coaching.friendsView, result.coaching.commonPoints, result.coaching.growthTip, result.coaching.suggestionSummary, result.coaching.closing].filter(Boolean).join("\n") : "",
       result.coaching ? result.coaching.actionPlan.map((x, i) => `${i + 1}. ${x}`).join("\n") : "",
       sr?.coaching_source === "ai" ? "AI" : sr?.coaching_source === "rule" ? "규칙 기반" : "",
       fmt(sr?.generated_at),

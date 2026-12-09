@@ -53,15 +53,26 @@ export async function selfEvaluation(periodId: string, studentId: string) {
 
 export type Coaching = {
   encouragement: string;
+  /** 내 강점이 어떻게 빛났는지 (이전 코칭에는 없음) */
+  strengthStory?: string;
+  /** 친구들이 본 나 */
+  friendsView?: string;
   suggestionSummary: string;
   commonPoints: string;
+  /** 성장할 점을 위한 다정한 조언 */
+  growthTip?: string;
   actionPlan: string[];
+  /** 마무리 응원 */
+  closing?: string;
 };
 
 export type StudentResult = {
   selfStrengths: string[];
   selfGrowth: string[];
   goal: string;
+  /** 학생이 쓴 '뿌듯했던 경험'·'달라진 점' (코칭 입력용, 이름 가림 전 원문) */
+  proud: string;
+  changed: string;
   peer:
     | { shown: false; reason: string }
     | { shown: true; frequentStrengths: string[]; examples: string[]; suggestions: string[]; cheers: string[] };
@@ -115,6 +126,8 @@ export async function buildStudentResult(p: PeriodRow, studentId: string): Promi
     selfStrengths,
     selfGrowth,
     goal: submittedSelf ? self.texts.goal ?? "" : "",
+    proud: submittedSelf ? self.texts.proud ?? "" : "",
+    changed: submittedSelf ? self.texts.changed ?? "" : "",
     peer,
     common,
     coaching: sr?.coaching ? { ...sr.coaching, source: sr.coaching_source ?? "rule", generatedAt: sr.generated_at ?? "" } : null,
@@ -250,27 +263,50 @@ export function ruleDraft(ev: Evidence): Draft {
   return { sentences, checks };
 }
 
-/** 학생용 규칙 기반 코칭 (AI 없음 또는 실패 시) */
+/** 학생용 규칙 기반 코칭 (AI 없음 또는 실패 시): 다정하고 응원하는 말투로 여러 면을 짚는다. */
 export function ruleCoaching(r: StudentResult): Coaching {
-  const strengths = r.common.length ? r.common : r.selfStrengths.slice(0, 2);
+  const strengths = r.common.length ? r.common : r.selfStrengths.slice(0, 3);
+  const friends = r.peer.shown ? r.peer.frequentStrengths : [];
+  const josa = (w: string, a: string, b: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? a : b; };
+  const list = (xs: string[]) => xs.map((x) => `‘${x}’`).join(", ");
   return {
-    encouragement: strengths.length
-      ? `올해 ${strengths.join(", ")}에서 보여 준 행동을 스스로 돌아본 점이 의미 있어요. 그 행동을 내년에도 이어 가 보세요.`
-      : "한 해를 차분히 돌아본 것만으로도 좋은 출발이에요.",
-    suggestionSummary: r.peer.shown && r.peer.suggestions.length ? "친구들의 제안 중 하나를 골라 이번 달에 한 번 시도해 보세요." : "",
-    commonPoints: r.common.length ? `나와 친구들이 함께 ${r.common.join(", ")}을(를) 강점으로 보았어요.` : "",
+    encouragement: r.selfStrengths.length
+      ? `한 해 동안 정말 수고 많았어요. 자기평가를 쓰면서 나의 좋은 점과 더 자라고 싶은 점을 차분히 돌아본 것만으로도 멋진 일이에요. 나를 솔직하게 바라보는 힘은 앞으로 무엇을 하든 든든한 바탕이 되어 줄 거예요. 올해 쌓아 온 경험 하나하나가 내년의 나를 더 단단하게 만들어 줄 거라고 믿어요.`
+      : "한 해 동안 정말 수고 많았어요. 한 해를 차분히 돌아보는 시간을 가진 것만으로도 좋은 출발이에요. 천천히, 나만의 속도로 내년을 준비해 보아요.",
+    strengthStory: strengths.length
+      ? `올해 나는 ${list(strengths)}에서 빛나는 모습을 보여 주었어요. 이런 강점은 나 혼자만 좋은 게 아니라 함께 지내는 친구들에게도 힘이 되어 준답니다. 잘하는 것을 더 자주 해 보면, 그 힘이 다른 일에도 자연스럽게 퍼져 나갈 거예요.`
+      : "",
+    friendsView: friends.length
+      ? `친구들은 나의 ${list(friends)}${josa(friends[friends.length - 1], "을", "를")} 좋은 점으로 꼽아 주었어요. 내가 미처 몰랐던 나의 모습을 친구들이 알아봐 준 거예요. 친구들이 남긴 따뜻한 말을 한 번 더 읽어 보면서 그 마음을 오래 기억해 보아요.`
+      : "",
+    commonPoints: r.common.length ? `나도, 친구들도 ${list(r.common)}${josa(r.common[r.common.length - 1], "을", "를")} 강점으로 보았어요. 나와 친구들의 눈이 같은 곳을 향했다는 건, 그만큼 그 모습이 자주, 꾸준히 드러났다는 뜻이에요.` : "",
+    suggestionSummary: r.peer.shown && r.peer.suggestions.length ? "친구들이 내년을 위해 정성껏 제안도 남겨 주었어요. 모두 한꺼번에 하려고 하지 말고, 마음에 와닿는 것 하나만 골라 이번 달에 한 번 시도해 보세요. 작은 시도가 쌓이면 어느새 큰 변화가 되어 있을 거예요." : "",
+    growthTip: r.selfGrowth.length
+      ? `더 키우고 싶은 점으로 ${list(r.selfGrowth)}${josa(r.selfGrowth[r.selfGrowth.length - 1], "을", "를")} 골랐지요. 이건 부족한 점이 아니라 앞으로 자라날 자리가 있다는 뜻이에요. 처음부터 잘하지 않아도 괜찮아요. 어제보다 조금만 나아지면 충분해요.`
+      : "",
     actionPlan: [
-      r.goal ? `내가 정한 목표: ${r.goal}` : "내년에 해 보고 싶은 행동을 하나 정해 보세요.",
-      r.selfGrowth.length ? `‘${r.selfGrowth[0]}’를 위해 일주일에 한 번, 한 일을 짧게 기록해 보세요.` : "일주일에 한 번, 잘한 일과 아쉬운 일을 한 줄씩 적어 보세요.",
-      "한 달 뒤에 기록을 다시 읽고 무엇이 달라졌는지 확인해 보세요.",
+      r.goal ? `내가 정한 목표를 잘 보이는 곳에 적어 두고 아침마다 한 번씩 읽어 보세요. ‘${r.goal}’` : "내년에 해 보고 싶은 행동을 하나 정해서 잘 보이는 곳에 적어 두세요.",
+      r.selfGrowth.length ? `‘${r.selfGrowth[0]}’${josa(r.selfGrowth[0], "을", "를")} 키우기 위해 일주일에 한 번, 잘한 일과 아쉬운 일을 한 줄씩 짧게 기록해 보세요.` : "일주일에 한 번, 잘한 일과 아쉬운 일을 한 줄씩 적어 보세요.",
+      strengths.length ? `나의 강점인 ‘${strengths[0]}’${josa(strengths[0], "을", "를")} 살려 친구나 가족을 도울 수 있는 일을 한 가지 찾아 해 보세요.` : "내가 잘하는 일로 친구나 가족을 도울 수 있는 일을 한 가지 찾아 해 보세요.",
+      "한 달 뒤에 기록을 다시 읽어 보고, 무엇이 달라졌는지 스스로 칭찬해 주세요.",
     ],
+    closing: "선생님은 한 해 동안 열심히 지내 온 모습을 늘 응원하고 있어요. 내년에도 지금처럼 나답게, 즐겁게 한 걸음씩 나아가 보아요. 분명 멋지게 해낼 거예요!",
   };
 }
 
 export function sanitizeCoaching(raw: unknown): Coaching | null {
   const o = (raw ?? {}) as Record<string, unknown>;
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  const plan = Array.isArray(o.actionPlan) ? o.actionPlan.map((v) => str(v, 200)).filter(Boolean).slice(0, 4) : [];
-  const c = { encouragement: str(o.encouragement, 500), suggestionSummary: str(o.suggestionSummary, 400), commonPoints: str(o.commonPoints, 300), actionPlan: plan };
+  const plan = Array.isArray(o.actionPlan) ? o.actionPlan.map((v) => str(v, 300)).filter(Boolean).slice(0, 5) : [];
+  const c: Coaching = {
+    encouragement: str(o.encouragement, 900),
+    strengthStory: str(o.strengthStory, 800),
+    friendsView: str(o.friendsView, 700),
+    commonPoints: str(o.commonPoints, 500),
+    suggestionSummary: str(o.suggestionSummary, 700),
+    growthTip: str(o.growthTip, 700),
+    actionPlan: plan,
+    closing: str(o.closing, 600),
+  };
   return c.encouragement && plan.length ? c : null;
 }
